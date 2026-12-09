@@ -1,6 +1,6 @@
 {
-  "version": "0.1.24",
-  "build_number": 6,
-  "released_at": "2026-11-23T10:15:48Z",
-  "changelog": "Kemas kini metadata Google Search Site Name (WebSite JSON-LD, og:site_name & application-name) supaya hasil carian memaparkan 'Ngam Teams'."
+  "version": "0.1.25",
+  "build_number": 7,
+  "released_at": "2026-12-09T05:39:23Z",
+  "changelog": "Integrasi Payroll Malaysia selamat dengan Ngam Business: anggaran gaji bersih langsung (KWSP, PERKESO, SIP, PCB, OT & komisen), arkib slip gaji rasmi per-staf dengan RLS, pengesahan terima digital & muat turun PDF rasmi"
 }

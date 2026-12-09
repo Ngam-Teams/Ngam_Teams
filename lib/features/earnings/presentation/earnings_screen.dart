@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../core/services/payslip_pdf_service.dart';
 import '../../../core/services/teams_supabase_service.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/malaysia_payroll_calculator.dart';
 import '../../../widgets/glass_toast.dart';
 
 // ============================================================
-// EarningsScreen — Digital Payslips, Commission & Tips Tracker
+// EarningsScreen — Live Malaysia Payroll Estimate & Official Payslips
+// Synced securely with Ngam Business (staff_payslips + RLS)
 // ============================================================
 
 class EarningsScreen extends StatefulWidget {
@@ -15,30 +18,34 @@ class EarningsScreen extends StatefulWidget {
   State<EarningsScreen> createState() => _EarningsScreenState();
 }
 
-class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProviderStateMixin {
+class _EarningsScreenState extends State<EarningsScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  double _basicSalary = 0.00;
-  final double _overtimePay = 0.00;
-  double _commissionPay = 0.00;
-  final double _tipsPay = 0.00;
-  bool _isLoading = false;
+  bool _isLoading = true;
+  final Set<String> _acknowledgingIds = {};
+  final Set<String> _downloadingIds = {};
+  final Set<String> _expandedPayslipIds = {};
 
-  double get _grossPay => _basicSalary + _overtimePay + _commissionPay + _tipsPay;
-  double get _epfDeduction => _basicSalary * 0.11; // 11% EPF
-  double get _socsoDeduction => _basicSalary > 0 ? 9.25 : 0.0; // SOCSO
-  double get _eisDeduction => _basicSalary > 0 ? 3.70 : 0.0; // EIS
-  double get _netPay => _grossPay - (_epfDeduction + _socsoDeduction + _eisDeduction);
+  // Live current month calculation
+  MalaysiaPayrollBreakdown? _liveEstimate;
+  int _daysPresent = 0;
+  double _overtimeHours = 0.0;
+  double _overtimePay = 0.0;
+  double _unpaidLeaveDays = 0.0;
+  double _fixedAllowance = 0.0;
+  double _basicSalary = 0.0;
+  double _commissionMonth = 0.0;
+  String _statutoryCategoryLabel = 'Warganegara (< 60 tahun)';
+  bool _hasPayrollSettings = false;
 
-  List<Map<String, dynamic>> _payslipHistory = [];
+  // Business info for PDF header
+  String _businessName = 'Ngam Business';
+  String? _businessAddress;
+  String? _businessRegNo;
+
+  List<Map<String, dynamic>> _publishedPayslips = [];
   List<Map<String, dynamic>> _commissionsToday = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _loadPayrollData();
-  }
 
   static const List<String> _malayMonths = [
     '',
@@ -56,95 +63,27 @@ class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProvid
     'Disember',
   ];
 
-  Future<void> _loadPayrollData() async {
-    setState(() => _isLoading = true);
-    try {
-      final settings = await TeamsSupabaseService.instance.fetchMyPayrollSettings();
-      final payslips = await TeamsSupabaseService.instance.fetchMyPayroll();
-      final tempahan = await TeamsSupabaseService.instance.fetchMyTempahan();
+  static const List<String> _shortMonths = [
+    '',
+    'Jan',
+    'Feb',
+    'Mac',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Ogo',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Dis',
+  ];
 
-      if (mounted) {
-        double basic = 0.0;
-        double serviceCommRate = 35.0;
-        String? myStaffId;
-        if (settings != null) {
-          basic = (settings['base_salary'] as num?)?.toDouble() ?? 0.0;
-          serviceCommRate = (settings['service_commission_rate'] as num?)?.toDouble() ?? 35.0;
-          myStaffId = settings['staff_id']?.toString();
-        }
-
-        double commToday = 0.0;
-        final List<Map<String, dynamic>> commItems = [];
-        final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-
-        for (final b in tempahan) {
-          final bStatus = (b['status'] as String? ?? '').toLowerCase();
-          if (bStatus != 'completed') continue;
-          if (myStaffId != null && b['staff_id'] != null && b['staff_id'].toString() != myStaffId) {
-            continue;
-          }
-          final bDate = (b['booking_date'] as String? ?? '');
-          final price = (b['total_price'] as num?)?.toDouble() ??
-              (b['total_amount'] as num?)?.toDouble() ??
-              0.0;
-          final comm = (b['commission_amount'] as num?)?.toDouble() ??
-              (price * (serviceCommRate / 100.0));
-          if (comm > 0) {
-            commToday += comm;
-            if (bDate == todayStr) {
-              commItems.add({
-                'service': b['service_name'] ?? b['title'] ?? 'Perkhidmatan',
-                'time': b['booking_time'] ?? '',
-                'price': price,
-                'comm': comm,
-              });
-            }
-          }
-        }
-
-        setState(() {
-          _basicSalary = basic;
-          _commissionPay = commToday;
-          _commissionsToday = commItems;
-          _payslipHistory = payslips.map((p) {
-            final rawMonth = p['month'];
-            final rawYear = p['year'] ?? DateTime.now().year;
-            String monthLabel = 'Bulan Semasa';
-            if (rawMonth is int && rawMonth >= 1 && rawMonth <= 12) {
-              monthLabel = '${_malayMonths[rawMonth]} $rawYear';
-            } else if (rawMonth != null) {
-              monthLabel = '$rawMonth $rawYear'.trim();
-            }
-
-            final basicVal = (p['base_salary'] as num?)?.toDouble() ?? basic;
-            final allowance = (p['allowance'] as num?)?.toDouble() ?? 0.0;
-            final bonus = (p['bonus'] as num?)?.toDouble() ?? 0.0;
-            final commVal = (p['commission'] as num?)?.toDouble() ?? commToday;
-            final epf = basicVal * 0.11;
-            final socso = basicVal > 0 ? 9.25 : 0.0;
-            final eis = basicVal > 0 ? 3.70 : 0.0;
-            final computedNet = (basicVal + allowance + bonus + commVal) - (epf + socso + eis);
-            final netVal = (p['net_salary'] as num?)?.toDouble() ??
-                (basicVal > 0 ? computedNet : ((p['total_amount'] as num?)?.toDouble() ?? 0.0));
-            final statusStr = (p['status'] as String? ?? 'pending').toLowerCase();
-
-            return {
-              'month': monthLabel,
-              'payDate': p['created_at'] != null ? p['created_at'].toString().substring(0, 10) : '—',
-              'basic': basicVal,
-              'ot': allowance + bonus,
-              'commission': commVal,
-              'tips': 0.0,
-              'net': netVal,
-              'status': statusStr == 'paid' || statusStr == 'approved' ? 'Dibayar' : 'Menunggu Kelulusan',
-            };
-          }).toList();
-          _isLoading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
-    }
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _loadPayrollData();
   }
 
   @override
@@ -153,8 +92,241 @@ class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProvid
     super.dispose();
   }
 
-  void _downloadPayslip(String month) {
-    showGlassToast(context, 'Memuat turun slip gaji rasmi PDF bagi bulan $month...');
+  String get _currentMonthShort {
+    final now = DateTime.now();
+    return '${_shortMonths[now.month]} ${now.year}';
+  }
+
+  String get _currentMonthFull {
+    final now = DateTime.now();
+    return '${_malayMonths[now.month]} ${now.year}';
+  }
+
+  Future<void> _loadPayrollData() async {
+    if (mounted) setState(() => _isLoading = true);
+    try {
+      final now = DateTime.now();
+      final results = await Future.wait([
+        TeamsSupabaseService.instance.fetchMyPayrollSettings(),
+        TeamsSupabaseService.instance.fetchMyPayroll(),
+        TeamsSupabaseService.instance.fetchMyTempahan(),
+        TeamsSupabaseService.instance.fetchMyMonthlyAttendanceSummary(
+          year: now.year,
+          month: now.month,
+        ),
+        TeamsSupabaseService.instance.fetchMyApprovedUnpaidLeaveDays(
+          year: now.year,
+          month: now.month,
+        ),
+        TeamsSupabaseService.instance.fetchBusinessBasicInfo(),
+      ]);
+
+      final settings = results[0] as Map<String, dynamic>?;
+      final payslips = results[1] as List<Map<String, dynamic>>;
+      final tempahan = results[2] as List<Map<String, dynamic>>;
+      final attSummary = results[3] as Map<String, dynamic>;
+      final unpaidDays = results[4] as double;
+      final bizInfo = results[5] as Map<String, dynamic>?;
+
+      if (!mounted) return;
+
+      // Business details
+      String bizName = 'Ngam Business';
+      String? bizAddr;
+      String? bizReg;
+      if (bizInfo != null) {
+        bizName = (bizInfo['business_name'] as String?)?.trim().isNotEmpty == true
+            ? bizInfo['business_name'].toString().trim()
+            : 'Ngam Business';
+        final parts = [
+          bizInfo['address_line'],
+          bizInfo['business_city'],
+          bizInfo['state'],
+        ]
+            .where((e) => e != null && e.toString().trim().isNotEmpty)
+            .map((e) => e.toString().trim())
+            .toList();
+        if (parts.isNotEmpty) bizAddr = parts.join(', ');
+        bizReg = bizInfo['ssm_number']?.toString().trim();
+      }
+
+      // Payroll settings
+      double basic = 0.0;
+      double allowance = 0.0;
+      double serviceCommRate = 0.0;
+      String? myStaffId;
+      String citizenship = 'malaysian';
+      String ageGroup = 'under_60';
+      String maritalStatus = 'single';
+      int childrenCount = 0;
+      bool epfEnabled = true;
+      bool socsoEnabled = true;
+      bool eisEnabled = true;
+      bool pcbEnabled = false;
+      bool hrdfEnabled = false;
+      double epfEmpRate = 11.0;
+      double pcbMonthlyOverride = 0.0;
+      double hourlyOtRate = 0.0;
+
+      if (settings != null) {
+        basic = (settings['base_salary'] as num?)?.toDouble() ?? 0.0;
+        allowance = (settings['fixed_allowance'] as num?)?.toDouble() ?? 0.0;
+        serviceCommRate =
+            (settings['service_commission_rate'] as num?)?.toDouble() ?? 0.0;
+        myStaffId = settings['staff_id']?.toString();
+        citizenship = (settings['citizenship'] as String?) ?? 'malaysian';
+        ageGroup = (settings['age_group'] as String?) ?? 'under_60';
+        maritalStatus = (settings['marital_status'] as String?) ?? 'single';
+        childrenCount = (settings['children_count'] as num?)?.toInt() ?? 0;
+        epfEnabled = (settings['epf_enabled'] as bool?) ?? true;
+        socsoEnabled = (settings['socso_enabled'] as bool?) ?? true;
+        eisEnabled = (settings['eis_enabled'] as bool?) ?? true;
+        pcbEnabled = (settings['pcb_enabled'] as bool?) ?? false;
+        hrdfEnabled = (settings['hrdf_enabled'] as bool?) ?? false;
+        epfEmpRate =
+            (settings['epf_employee_rate'] as num?)?.toDouble() ?? 11.0;
+        pcbMonthlyOverride =
+            (settings['pcb_monthly_override'] as num?)?.toDouble() ?? 0.0;
+        hourlyOtRate =
+            (settings['hourly_ot_rate'] as num?)?.toDouble() ?? 0.0;
+      }
+
+      // Filter current month completed bookings for commission
+      final monthPrefix =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      final todayStr = now.toIso8601String().substring(0, 10);
+      double commMonth = 0.0;
+      final List<Map<String, dynamic>> commTodayList = [];
+
+      for (final b in tempahan) {
+        final bStatus = (b['status'] as String? ?? '').toLowerCase();
+        if (bStatus != 'completed') continue;
+        if (myStaffId != null &&
+            b['staff_id'] != null &&
+            b['staff_id'].toString() != myStaffId) {
+          continue;
+        }
+        final bDate = (b['booking_date'] as String? ?? '');
+        if (!bDate.startsWith(monthPrefix)) continue;
+
+        final price = (b['total_price'] as num?)?.toDouble() ??
+            (b['total_amount'] as num?)?.toDouble() ??
+            0.0;
+        final comm = (b['commission_amount'] as num?)?.toDouble() ??
+            (price * (serviceCommRate / 100.0));
+        if (comm > 0) {
+          commMonth += comm;
+          if (bDate == todayStr) {
+            commTodayList.add({
+              'service': b['service_name'] ?? b['title'] ?? 'Perkhidmatan',
+              'time': b['booking_time'] ?? '',
+              'price': price,
+              'comm': comm,
+            });
+          }
+        }
+      }
+
+      final daysPresent = (attSummary['days_present'] as num?)?.toInt() ?? 0;
+      final otHours = (attSummary['overtime_hours'] as num?)?.toDouble() ?? 0.0;
+
+      // Overtime pay (Employment Act 1955: base/26/8*1.5 unless custom hourly rate set)
+      final effectiveOtRate = hourlyOtRate > 0
+          ? hourlyOtRate
+          : MalaysiaPayrollCalculator.defaultHourlyOtRate(basic);
+      final overtimePay =
+          double.parse((otHours * effectiveOtRate).toStringAsFixed(2));
+      final unpaidLeaveDed =
+          MalaysiaPayrollCalculator.unpaidLeaveDeduction(basic, unpaidDays);
+
+      final estimate = MalaysiaPayrollCalculator.calculate(
+        baseSalary: basic,
+        fixedAllowance: allowance,
+        overtimePay: overtimePay,
+        serviceCommission: commMonth,
+        unpaidLeaveDeduction: unpaidLeaveDed,
+        epfEnabled: epfEnabled,
+        epfEmployeeRate: epfEmpRate,
+        socsoEnabled: socsoEnabled,
+        eisEnabled: eisEnabled,
+        pcbEnabled: pcbEnabled,
+        pcbMonthlyOverride: pcbMonthlyOverride,
+        hrdfEnabled: hrdfEnabled,
+        citizenship: citizenship,
+        ageGroup: ageGroup,
+        maritalStatus: maritalStatus,
+        childrenCount: childrenCount,
+      );
+
+      setState(() {
+        _businessName = bizName;
+        _businessAddress = bizAddr;
+        _businessRegNo = bizReg;
+        _hasPayrollSettings = settings != null;
+        _basicSalary = basic;
+        _fixedAllowance = allowance;
+        _commissionMonth = commMonth;
+        _daysPresent = daysPresent;
+        _overtimeHours = otHours;
+        _overtimePay = overtimePay;
+        _unpaidLeaveDays = unpaidDays;
+        _statutoryCategoryLabel = _categoryLabel(citizenship, ageGroup);
+        _liveEstimate = estimate;
+        _commissionsToday = commTodayList;
+        _publishedPayslips = payslips;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _categoryLabel(String citizenship, String ageGroup) {
+    if (citizenship == 'foreign') return 'Pekerja Asing';
+    if (ageGroup == '60_and_above') return 'Warganegara (60+ tahun)';
+    return 'Warganegara (< 60 tahun)';
+  }
+
+  Future<void> _acknowledgePayslip(Map<String, dynamic> row) async {
+    final id = row['id']?.toString();
+    if (id == null || id.isEmpty) return;
+
+    setState(() => _acknowledgingIds.add(id));
+    final res = await TeamsSupabaseService.instance.acknowledgeMyPayslip(id);
+    if (!mounted) return;
+    setState(() => _acknowledgingIds.remove(id));
+
+    if (res['success'] == true) {
+      showGlassToast(context, 'Slip gaji berjaya disahkan terima.');
+      await _loadPayrollData();
+    } else {
+      showGlassToast(
+        context,
+        res['message']?.toString() ?? 'Gagal mengesahkan slip gaji.',
+      );
+    }
+  }
+
+  Future<void> _downloadPayslipPdf(Map<String, dynamic> row) async {
+    final id = row['id']?.toString() ?? 'pdf';
+    setState(() => _downloadingIds.add(id));
+    try {
+      final ok = await PayslipPdfService.downloadFromPayslipRow(
+        row: row,
+        businessName: _businessName,
+        businessAddress: _businessAddress,
+        businessRegNo: _businessRegNo,
+      );
+      if (!mounted) return;
+      showGlassToast(
+        context,
+        ok
+            ? 'Slip gaji rasmi PDF berjaya dimuat turun.'
+            : 'Gagal menjana fail PDF slip gaji.',
+      );
+    } finally {
+      if (mounted) setState(() => _downloadingIds.remove(id));
+    }
   }
 
   @override
@@ -162,19 +334,24 @@ class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProvid
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor:
+          isDark ? AppColors.darkBackground : AppColors.lightBackground,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white : Colors.black87, size: 20),
+          icon: HugeIcon(
+            icon: HugeIcons.strokeRoundedArrowLeft01,
+            color: isDark ? Colors.white : Colors.black87,
+            size: 22,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Gaji, Komisen & Tip Saya',
+              'Gaji & Slip Gaji Saya',
               style: TextStyle(
                 color: isDark ? Colors.white : const Color(0xFF1E293B),
                 fontSize: 18,
@@ -182,7 +359,7 @@ class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProvid
               ),
             ),
             Text(
-              'Slip gaji digital, komisen servis & pecahan tip harian',
+              'Anggaran langsung, potongan statutori & arkib PDF rasmi',
               style: TextStyle(
                 color: isDark ? Colors.white54 : const Color(0xFF64748B),
                 fontSize: 12,
@@ -190,156 +367,608 @@ class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProvid
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Muat semula',
+            onPressed: _isLoading ? null : _loadPayrollData,
+            icon: HugeIcon(
+              icon: HugeIcons.strokeRoundedRefresh,
+              color: isDark ? Colors.white70 : Colors.black87,
+              size: 20,
+            ),
+          ),
+        ],
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: AppColors.primary,
           indicatorWeight: 3,
           labelColor: isDark ? Colors.white : AppColors.primary,
           unselectedLabelColor: isDark ? Colors.white54 : Colors.black54,
-          tabs: const [
-            Tab(text: 'Bulan Semasa (Sep 2026)'),
-            Tab(text: 'Arkib Slip Gaji'),
+          tabs: [
+            Tab(text: 'Bulan Semasa ($_currentMonthShort)'),
+            Tab(
+              text: _publishedPayslips.isEmpty
+                  ? 'Arkib Slip Gaji'
+                  : 'Arkib Slip (${_publishedPayslips.length})',
+            ),
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildCurrentMonthTab(isDark),
-          _buildHistoryTab(isDark),
-        ],
-      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              controller: _tabController,
+              children: [
+                _buildCurrentMonthTab(isDark),
+                _buildHistoryTab(isDark),
+              ],
+            ),
     );
   }
 
   Widget _buildCurrentMonthTab(bool isDark) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+    final est = _liveEstimate;
+    final netPay = est?.netPay ?? 0.0;
+    final grossPay = est?.grossPay ?? 0.0;
+    final overtimePay = _overtimePay;
+    final unpaidDed = est?.unpaidLeaveDeduction ?? 0.0;
+
+    return RefreshIndicator(
+      onRefresh: _loadPayrollData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Hero Net Pay Card
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0F766E), Color(0xFF134E4A)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F766E).withValues(alpha: 0.25),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Anggaran Gaji Bersih ($_currentMonthFull)',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'ANGGARAN LANGSUNG',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'RM ${netPay.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Gaji Kasar: RM ${grossPay.toStringAsFixed(2)}  •  Kehadiran: $_daysPresent hari',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Divider(color: Colors.white24),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _heroMetric(
+                          'Gaji Pokok',
+                          'RM ${_basicSalary.toStringAsFixed(2)}',
+                        ),
+                      ),
+                      Expanded(
+                        child: _heroMetric(
+                          'OT (${_overtimeHours.toStringAsFixed(1)} jam)',
+                          'RM ${overtimePay.toStringAsFixed(2)}',
+                        ),
+                      ),
+                      Expanded(
+                        child: _heroMetric(
+                          'Komisen Bulan Ini',
+                          'RM ${_commissionMonth.toStringAsFixed(2)}',
+                          valueColor: const Color(0xFFFDE047),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            if (!_hasPayrollSettings) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const HugeIcon(
+                      icon: HugeIcons.strokeRoundedInformationCircle,
+                      color: Color(0xFFD97706),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Tetapan gaji pokok anda belum dikonfigurasi oleh majikan dalam Ngam Business.',
+                        style: TextStyle(
+                          color: isDark ? Colors.white70 : Colors.black87,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 22),
+
+            // Itemized Earnings Card
+            _sectionHeader('Pecahan Pendapatan', isDark),
+            const SizedBox(height: 10),
+            _surfaceCard(
+              isDark: isDark,
+              child: Column(
+                children: [
+                  _amountRow('Gaji Pokok', _basicSalary, isDark),
+                  _thinDivider(isDark),
+                  _amountRow('Elaun Tetap', _fixedAllowance, isDark),
+                  _thinDivider(isDark),
+                  _amountRow(
+                    'Kerja Lebih Masa (${_overtimeHours.toStringAsFixed(1)} jam)',
+                    overtimePay,
+                    isDark,
+                  ),
+                  _thinDivider(isDark),
+                  _amountRow('Komisen Servis Bulan Ini', _commissionMonth, isDark),
+                  _thinDivider(isDark),
+                  _amountRow(
+                    'Jumlah Gaji Kasar',
+                    grossPay,
+                    isDark,
+                    bold: true,
+                    valueColor: const Color(0xFF0F766E),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            // Statutory Deductions Card
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _sectionHeader('Potongan Statutori Malaysia', isDark),
+                Text(
+                  _statutoryCategoryLabel,
+                  style: TextStyle(
+                    color: isDark ? Colors.white54 : Colors.black54,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _surfaceCard(
+              isDark: isDark,
+              child: Column(
+                children: [
+                  _amountRow(
+                    'KWSP (EPF) Pekerja',
+                    est?.epfEmployee ?? 0.0,
+                    isDark,
+                    isDeduction: true,
+                  ),
+                  _thinDivider(isDark),
+                  _amountRow(
+                    'PERKESO (SOCSO) Pekerja',
+                    est?.socsoEmployee ?? 0.0,
+                    isDark,
+                    isDeduction: true,
+                  ),
+                  _thinDivider(isDark),
+                  _amountRow(
+                    'SIP (EIS) Pekerja',
+                    est?.eisEmployee ?? 0.0,
+                    isDark,
+                    isDeduction: true,
+                  ),
+                  _thinDivider(isDark),
+                  _amountRow(
+                    'PCB / MTD (LHDN)',
+                    est?.pcbTax ?? 0.0,
+                    isDark,
+                    isDeduction: true,
+                  ),
+                  if (_unpaidLeaveDays > 0 || unpaidDed > 0) ...[
+                    _thinDivider(isDark),
+                    _amountRow(
+                      'Cuti Tanpa Gaji (${_unpaidLeaveDays.toStringAsFixed(1)} hari)',
+                      unpaidDed,
+                      isDark,
+                      isDeduction: true,
+                    ),
+                  ],
+                  _thinDivider(isDark),
+                  _amountRow(
+                    'Jumlah Potongan',
+                    est?.totalEmployeeDeductions ?? 0.0,
+                    isDark,
+                    bold: true,
+                    isDeduction: true,
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            // Employer Contribution Info Card
+            _sectionHeader('Caruman Statutori Majikan (Makluman)', isDark),
+            const SizedBox(height: 10),
+            _surfaceCard(
+              isDark: isDark,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _miniStat(
+                      'KWSP Majikan',
+                      est?.epfEmployer ?? 0.0,
+                      isDark,
+                    ),
+                  ),
+                  Expanded(
+                    child: _miniStat(
+                      'PERKESO',
+                      est?.socsoEmployer ?? 0.0,
+                      isDark,
+                    ),
+                  ),
+                  Expanded(
+                    child: _miniStat(
+                      'SIP (EIS)',
+                      est?.eisEmployer ?? 0.0,
+                      isDark,
+                    ),
+                  ),
+                  Expanded(
+                    child: _miniStat(
+                      'HRD Corp',
+                      est?.hrdfEmployer ?? 0.0,
+                      isDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 22),
+
+            // Today's Commissions Log
+            _sectionHeader('Komisen Servis Hari Ini', isDark),
+            const SizedBox(height: 10),
+            if (_commissionsToday.isEmpty)
+              _surfaceCard(
+                isDark: isDark,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      HugeIcon(
+                        icon: HugeIcons.strokeRoundedCoins01,
+                        color: isDark ? Colors.white38 : Colors.black38,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Tiada komisen servis selesai hari ini.',
+                        style: TextStyle(
+                          color: isDark ? Colors.white54 : Colors.black54,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              ..._commissionsToday.map((c) {
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF161624) : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.black12,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const HugeIcon(
+                        icon: HugeIcons.strokeRoundedCheckmarkCircle02,
+                        color: Color(0xFF10B981),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c['service'] as String,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              '${c['time']} • Nilai Jualan: RM ${(c['price'] as double).toStringAsFixed(2)}',
+                              style: TextStyle(
+                                color: isDark ? Colors.white54 : Colors.black54,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '+RM ${(c['comm'] as double).toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: Color(0xFF10B981),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHistoryTab(bool isDark) {
+    if (_publishedPayslips.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loadPayrollData,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(32),
+          children: [
+            const SizedBox(height: 60),
+            Center(
+              child: HugeIcon(
+                icon: HugeIcons.strokeRoundedInvoice01,
+                size: 52,
+                color: isDark ? Colors.white24 : Colors.black26,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Tiada Slip Gaji Diterbitkan',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark ? Colors.white : const Color(0xFF1E293B),
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Slip gaji rasmi anda akan dipaparkan di sini secara automatik sebaik sahaja majikan meluluskan payroll bulanan dalam Ngam Business.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isDark ? Colors.white54 : const Color(0xFF64748B),
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadPayrollData,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        itemCount: _publishedPayslips.length,
+        itemBuilder: (ctx, idx) =>
+            _buildPayslipCard(_publishedPayslips[idx], isDark),
+      ),
+    );
+  }
+
+  Widget _buildPayslipCard(Map<String, dynamic> row, bool isDark) {
+    final id = row['id']?.toString() ?? '';
+    final month = (row['month'] as num?)?.toInt() ?? 0;
+    final year = (row['year'] as num?)?.toInt() ?? DateTime.now().year;
+    final monthLabel = (month >= 1 && month <= 12)
+        ? '${_malayMonths[month]} $year'
+        : '$month/$year';
+
+    final ref = (row['payslip_ref'] as String?) ?? '';
+    final status = (row['status'] as String? ?? 'approved').toLowerCase();
+    final isPaid = status == 'paid';
+    final netPay = (row['net_pay'] as num?)?.toDouble() ?? 0.0;
+    final grossPay = (row['gross_pay'] as num?)?.toDouble() ?? 0.0;
+    final totalDed = (row['total_deductions'] as num?)?.toDouble() ?? 0.0;
+    final ackAt = row['acknowledged_at']?.toString();
+    final isAck = ackAt != null && ackAt.isNotEmpty;
+    final isExpanded = _expandedPayslipIds.contains(id);
+    final isAcking = _acknowledgingIds.contains(id);
+    final isDownloading = _downloadingIds.contains(id);
+
+    final statusColor =
+        isPaid ? const Color(0xFF10B981) : const Color(0xFF3B82F6);
+    final statusText = isPaid ? 'DIBAYAR' : 'DILULUSKAN';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF161624) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? Colors.white10 : Colors.black12,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Hero Earnings Card
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0F766E), Color(0xFF134E4A)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF0F766E).withValues(alpha: 0.25),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+          // Header row
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: const HugeIcon(
+                  icon: HugeIcons.strokeRoundedInvoice01,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Anggaran Gaji Bersih (Sep 2026)',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                      monthLabel,
+                      style: TextStyle(
+                        color: isDark ? Colors.white : const Color(0xFF1E293B),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
                       ),
-                      child: const Text('TERKUMPUL', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
                     ),
+                    if (ref.isNotEmpty)
+                      Text(
+                        'Ruj: $ref',
+                        style: TextStyle(
+                          color: isDark ? Colors.white54 : Colors.black54,
+                          fontSize: 11.5,
+                        ),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'RM ${_netPay.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Divider(color: Colors.white24),
-                const SizedBox(height: 14),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Gaji Pokok', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11)),
-                          const SizedBox(height: 2),
-                          Text('RM ${_basicSalary.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('OT (16 Jam)', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11)),
-                          const SizedBox(height: 2),
-                          Text('RM ${_overtimePay.toStringAsFixed(2)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Komisen Servis', style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11)),
-                          const SizedBox(height: 2),
-                          Text('RM ${_commissionPay.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFFF9C80E), fontWeight: FontWeight.bold, fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
 
-          // Shared Tip Pool Today
+          // Net / Gross / Deductions strip
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF161624) : Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.04)
+                  : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF59E0B).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const HugeIcon(icon: HugeIcons.strokeRoundedCoins01, color: Color(0xFFF59E0B), size: 24),
-                ),
-                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Tabung Tip Bersama Hari Ini (Pool)',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
                       Text(
-                        'RM 120.00 dikongsi antara 5 krew bertugas',
-                        style: TextStyle(color: isDark ? Colors.white54 : Colors.black54, fontSize: 12),
+                        'Gaji Bersih',
+                        style: TextStyle(
+                          color: isDark ? Colors.white54 : Colors.black54,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'RM ${netPay.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          color: Color(0xFF0F766E),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                        ),
                       ),
                     ],
                   ),
@@ -348,213 +977,359 @@ class _EarningsScreenState extends State<EarningsScreen> with SingleTickerProvid
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '+RM 24.00',
+                      'Kasar: RM ${grossPay.toStringAsFixed(2)}',
                       style: TextStyle(
-                        color: isDark ? const Color(0xFF10B981) : const Color(0xFF059669),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        color: isDark ? Colors.white70 : Colors.black87,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text('Bahagian anda', style: TextStyle(color: isDark ? Colors.white38 : Colors.black38, fontSize: 10)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Potongan: -RM ${totalDed.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        color: Color(0xFFDC2626),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
 
-          // Statutory Deductions Overview
-          Text(
-            'Potongan Statutori Malaysia (Anggaran)',
-            style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1E293B), fontSize: 15, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF161624) : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
+          // Expandable itemized breakdown
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: () {
+              setState(() {
+                if (isExpanded) {
+                  _expandedPayslipIds.remove(id);
+                } else {
+                  _expandedPayslipIds.add(id);
+                }
+              });
+            },
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    isExpanded ? 'Sembunyikan Pecahan' : 'Lihat Pecahan Lengkap',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  HugeIcon(
+                    icon: isExpanded
+                        ? HugeIcons.strokeRoundedArrowUp01
+                        : HugeIcons.strokeRoundedArrowDown01,
+                    color: AppColors.primary,
+                    size: 16,
+                  ),
+                ],
+              ),
             ),
-            child: Column(
-              children: [
-                _buildDeductionRow('KWSP (EPF) Pekerja (11%)', 'RM ${_epfDeduction.toStringAsFixed(2)}', isDark),
-                const Divider(height: 16, color: Colors.white10),
-                _buildDeductionRow('PERKESO (SOCSO) Syif A', 'RM ${_socsoDeduction.toStringAsFixed(2)}', isDark),
-                const Divider(height: 16, color: Colors.white10),
-                _buildDeductionRow('Sistem Insurans Pekerjaan (EIS/SIP)', 'RM ${_eisDeduction.toStringAsFixed(2)}', isDark),
+          ),
+
+          if (isExpanded) ...[
+            _thinDivider(isDark),
+            const SizedBox(height: 6),
+            _amountRow('Gaji Pokok', _d(row['base_salary']), isDark),
+            _amountRow('Elaun Tetap', _d(row['fixed_allowance']), isDark),
+            _amountRow(
+              'Kerja Lebih Masa (${_d(row['overtime_hours']).toStringAsFixed(1)} jam)',
+              _d(row['overtime_pay']),
+              isDark,
+            ),
+            _amountRow('Komisen Servis', _d(row['service_commission']), isDark),
+            if (_d(row['product_commission']) > 0)
+              _amountRow(
+                  'Komisen Produk', _d(row['product_commission']), isDark),
+            if (_d(row['bonus_or_allowance']) > 0)
+              _amountRow(
+                  'Bonus / Elaun Tambahan', _d(row['bonus_or_allowance']), isDark),
+            if (_d(row['claims_reimbursement']) > 0)
+              _amountRow(
+                  'Tuntutan', _d(row['claims_reimbursement']), isDark),
+            if (_d(row['tips_share']) > 0)
+              _amountRow('Kongsi Tip', _d(row['tips_share']), isDark),
+            _thinDivider(isDark),
+            _amountRow('KWSP Pekerja', _d(row['epf_employee']), isDark,
+                isDeduction: true),
+            _amountRow('PERKESO Pekerja', _d(row['socso_employee']), isDark,
+                isDeduction: true),
+            _amountRow('SIP (EIS) Pekerja', _d(row['eis_employee']), isDark,
+                isDeduction: true),
+            _amountRow('PCB / MTD (LHDN)', _d(row['pcb_tax']), isDark,
+                isDeduction: true),
+            if (_d(row['unpaid_leave_deduction']) > 0)
+              _amountRow(
+                'Cuti Tanpa Gaji (${_d(row['unpaid_leave_days']).toStringAsFixed(1)} hari)',
+                _d(row['unpaid_leave_deduction']),
+                isDark,
+                isDeduction: true,
+              ),
+            if (_d(row['penalty_or_deduction']) > 0)
+              _amountRow('Potongan Lain', _d(row['penalty_or_deduction']), isDark,
+                  isDeduction: true),
+            _thinDivider(isDark),
+            Text(
+              'Caruman Majikan: KWSP RM ${_d(row['epf_employer']).toStringAsFixed(2)} • PERKESO RM ${_d(row['socso_employer']).toStringAsFixed(2)} • SIP RM ${_d(row['eis_employer']).toStringAsFixed(2)}',
+              style: TextStyle(
+                color: isDark ? Colors.white54 : Colors.black54,
+                fontSize: 11,
+              ),
+            ),
+            if ((row['payment_reference'] as String?)?.isNotEmpty == true) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Rujukan Bayaran Bank: ${row['payment_reference']}',
+                style: TextStyle(
+                  color: isDark ? Colors.white60 : Colors.black54,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+          ],
+
+          // Acknowledgement badge if already confirmed
+          if (isAck) ...[
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const HugeIcon(
+                    icon: HugeIcons.strokeRoundedCheckmarkCircle02,
+                    color: Color(0xFF10B981),
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Disahkan diterima (${ackAt.length >= 10 ? ackAt.substring(0, 10) : ackAt})',
+                      style: const TextStyle(
+                        color: Color(0xFF059669),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 12),
+
+          // Action buttons row
+          Row(
+            children: [
+              if (!isAck) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: isAcking ? null : () => _acknowledgePayslip(row),
+                    icon: isAcking
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const HugeIcon(
+                            icon: HugeIcons.strokeRoundedCheckmarkCircle02,
+                            color: Color(0xFF0F766E),
+                            size: 16,
+                          ),
+                    label: const Text(
+                      'Sahkan Terima',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0F766E),
+                      side: const BorderSide(color: Color(0xFF0F766E)),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
               ],
-            ),
-          ),
-          const SizedBox(height: 24),
-
-          // Today's Commissions Log
-          Text(
-            'Komisen Servis Hari Ini',
-            style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1E293B), fontSize: 15, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          if (_commissionsToday.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Text(
-                  'Tiada komisen dicatatkan hari ini.',
-                  style: TextStyle(
-                    color: isDark ? Colors.white38 : Colors.black38,
-                    fontSize: 13,
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed:
+                      isDownloading ? null : () => _downloadPayslipPdf(row),
+                  icon: isDownloading
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const HugeIcon(
+                          icon: HugeIcons.strokeRoundedDownload04,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                  label: const Text(
+                    'Muat Turun PDF',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F766E),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ),
-            )
-          else
-            ..._commissionsToday.map((c) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF161624) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.black12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF10B981), size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(c['service'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text('${c['time']} • Nilai Jualan: RM ${(c['price'] as double).toStringAsFixed(2)}',
-                              style: TextStyle(color: isDark ? Colors.white54 : Colors.black54, fontSize: 11)),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '+RM ${(c['comm'] as double).toStringAsFixed(2)}',
-                      style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                  ],
-                ),
-              );
-            }),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildDeductionRow(String label, String value, bool isDark) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _heroMetric(String label, String value, {Color? valueColor}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(color: isDark ? Colors.white70 : Colors.black87, fontSize: 13)),
-        Text(value, style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.bold, fontSize: 13)),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.65),
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: valueColor ?? Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildHistoryTab(bool isDark) {
-    if (_payslipHistory.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.receipt_long_outlined,
-                size: 48,
-                color: isDark ? Colors.white24 : Colors.black26,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Tiada Rekod Slip Gaji',
-                style: TextStyle(
-                  color: isDark ? Colors.white : const Color(0xFF1E293B),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Slip gaji bulanan yang telah diluluskan oleh majikan akan dipaparkan di sini.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: isDark ? Colors.white54 : const Color(0xFF64748B),
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: _payslipHistory.length,
-      itemBuilder: (ctx, idx) {
-        final p = _payslipHistory[idx];
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: 14),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF161624) : Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    p['month'] as String,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      p['status'] as String,
-                      style: const TextStyle(color: Color(0xFF10B981), fontSize: 11, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Tarikh Bayaran: ${p['payDate']}', style: TextStyle(color: isDark ? Colors.white54 : Colors.black54, fontSize: 12)),
-                  Text(
-                    'RM ${(p['net'] as double).toStringAsFixed(2)}',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                  ),
-                ],
-              ),
-              const Divider(height: 20, color: Colors.white10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () => _downloadPayslip(p['month'] as String),
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-                  label: const Text('Muat Turun Slip Gaji (PDF)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+  Widget _sectionHeader(String title, bool isDark) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: isDark ? Colors.white : const Color(0xFF1E293B),
+        fontSize: 15,
+        fontWeight: FontWeight.bold,
+      ),
     );
   }
+
+  Widget _surfaceCard({required bool isDark, required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF161624) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? Colors.white10 : Colors.black12,
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _thinDivider(bool isDark) {
+    return Divider(
+      height: 16,
+      color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.06),
+    );
+  }
+
+  Widget _amountRow(
+    String label,
+    double amount,
+    bool isDark, {
+    bool bold = false,
+    bool isDeduction = false,
+    Color? valueColor,
+  }) {
+    final prefix = isDeduction && amount > 0 ? '-RM ' : 'RM ';
+    final color = valueColor ??
+        (isDeduction && amount > 0
+            ? const Color(0xFFDC2626)
+            : (isDark ? Colors.white : Colors.black87));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: isDark ? Colors.white70 : Colors.black87,
+                fontSize: 13,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+          Text(
+            '$prefix${amount.toStringAsFixed(2)}',
+            style: TextStyle(
+              color: color,
+              fontWeight: bold ? FontWeight.bold : FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniStat(String label, double amount, bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: isDark ? Colors.white54 : Colors.black54,
+            fontSize: 10.5,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          'RM ${amount.toStringAsFixed(2)}',
+          style: TextStyle(
+            color: isDark ? Colors.white : const Color(0xFF1E293B),
+            fontWeight: FontWeight.bold,
+            fontSize: 12.5,
+          ),
+        ),
+      ],
+    );
+  }
+
+  double _d(dynamic v) => (v as num?)?.toDouble() ?? 0.0;
 }

@@ -595,30 +595,175 @@ class TeamsSupabaseService {
     }
   }
 
-  /// Fetches monthly payroll records for the logged-in staff's business.
+  /// Fetches ONLY the logged-in staff's own published payslips (`approved` / `paid`)
+  /// from `staff_payslips`. Never exposes company-wide `monthly_payrolls` or colleagues' data.
   Future<List<Map<String, dynamic>>> fetchMyPayroll() async {
     final user = currentUser;
     if (user == null) return [];
 
     try {
-      final businessId = await getCurrentBusinessId();
-      if (businessId == null) return [];
+      final member = await _client
+          .from('team_members')
+          .select('id, business_id')
+          .eq('user_id', user.id)
+          .maybeSingle();
 
-      final res = await _client
-          .from('monthly_payrolls')
+      var query = _client
+          .from('staff_payslips')
           .select()
-          .eq('business_id', businessId)
+          .inFilter('status', ['approved', 'paid']);
+
+      if (member != null && member['id'] != null) {
+        query = query.or('user_id.eq.${user.id},staff_id.eq.${member['id']}');
+      } else {
+        query = query.eq('user_id', user.id);
+      }
+
+      final res = await query
           .order('year', ascending: false)
           .order('month', ascending: false);
 
       return List<Map<String, dynamic>>.from(res);
     } catch (e) {
-      debugPrint('Error fetching my payroll: $e');
+      debugPrint('Error fetching my payslips: $e');
       return [];
     }
   }
 
-  /// Fetches staff payroll settings (base salary, commission rate) for current staff.
+  /// Securely acknowledges receipt of a published payslip via SECURITY DEFINER RPC.
+  Future<Map<String, dynamic>> acknowledgeMyPayslip(String payslipId) async {
+    try {
+      final res = await _client.rpc(
+        'acknowledge_my_payslip',
+        params: {'p_payslip_id': payslipId},
+      );
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+      return {'success': true};
+    } catch (e) {
+      debugPrint('Error acknowledging payslip: $e');
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  /// Fetches basic business details for displaying on the staff's official PDF payslip.
+  Future<Map<String, dynamic>?> fetchBusinessBasicInfo() async {
+    try {
+      final businessId = await getCurrentBusinessId();
+      if (businessId == null) return null;
+
+      final res = await _client
+          .from('businesses')
+          .select('business_name, address_line, business_city, state, ssm_number')
+          .eq('id', businessId)
+          .maybeSingle();
+
+      return res != null ? Map<String, dynamic>.from(res) : null;
+    } catch (e) {
+      debugPrint('Error fetching business basic info: $e');
+      return null;
+    }
+  }
+
+  /// Fetches the current staff's monthly attendance days & overtime hours from `staff_attendance`.
+  Future<Map<String, dynamic>> fetchMyMonthlyAttendanceSummary({
+    int? year,
+    int? month,
+  }) async {
+    final user = currentUser;
+    if (user == null) {
+      return {'days_present': 0, 'overtime_hours': 0.0};
+    }
+
+    final now = DateTime.now();
+    final targetYear = year ?? now.year;
+    final targetMonth = month ?? now.month;
+    final startDate = DateFormat('yyyy-MM-dd').format(DateTime(targetYear, targetMonth, 1));
+    final endDate = DateFormat('yyyy-MM-dd').format(DateTime(targetYear, targetMonth + 1, 0));
+
+    try {
+      final res = await _client
+          .from('staff_attendance')
+          .select('date, check_in_time, check_out_time, status')
+          .eq('user_id', user.id)
+          .gte('date', startDate)
+          .lte('date', endDate);
+
+      final rows = List<Map<String, dynamic>>.from(res);
+      int daysPresent = 0;
+      double overtimeHours = 0.0;
+
+      for (final row in rows) {
+        final status = (row['status'] as String? ?? '').toLowerCase();
+        if (status == 'absent') continue;
+        daysPresent++;
+
+        final inStr = row['check_in_time'] as String?;
+        final outStr = row['check_out_time'] as String?;
+        if (inStr != null && outStr != null) {
+          final inTime = DateTime.tryParse(inStr);
+          final outTime = DateTime.tryParse(outStr);
+          if (inTime != null && outTime != null && outTime.isAfter(inTime)) {
+            final workedHours = outTime.difference(inTime).inMinutes / 60.0;
+            // Standard Malaysian 8-hour shift + 1 hour break = 9 hours on-site threshold
+            if (workedHours > 9.0) {
+              overtimeHours += (workedHours - 9.0);
+            }
+          }
+        }
+      }
+
+      return {
+        'days_present': daysPresent,
+        'overtime_hours': double.parse(overtimeHours.toStringAsFixed(2)),
+      };
+    } catch (e) {
+      debugPrint('Error fetching monthly attendance summary: $e');
+      return {'days_present': 0, 'overtime_hours': 0.0};
+    }
+  }
+
+  /// Fetches approved unpaid leave days for the current staff in the target month.
+  Future<double> fetchMyApprovedUnpaidLeaveDays({
+    int? year,
+    int? month,
+  }) async {
+    final user = currentUser;
+    if (user == null) return 0.0;
+
+    final now = DateTime.now();
+    final targetYear = year ?? now.year;
+    final targetMonth = month ?? now.month;
+    final startDate = DateFormat('yyyy-MM-dd').format(DateTime(targetYear, targetMonth, 1));
+    final endDate = DateFormat('yyyy-MM-dd').format(DateTime(targetYear, targetMonth + 1, 0));
+
+    try {
+      final res = await _client
+          .from('staff_leaves')
+          .select('leave_type, days_count, status, start_date')
+          .eq('user_id', user.id)
+          .gte('start_date', startDate)
+          .lte('start_date', endDate);
+
+      final rows = List<Map<String, dynamic>>.from(res);
+      double unpaidDays = 0.0;
+      for (final row in rows) {
+        final status = (row['status'] as String? ?? '').toLowerCase();
+        final type = (row['leave_type'] as String? ?? '').toLowerCase();
+        if (status == 'approved' &&
+            (type.contains('unpaid') || type.contains('tanpa gaji'))) {
+          unpaidDays += (row['days_count'] as num?)?.toDouble() ?? 0.0;
+        }
+      }
+      return unpaidDays;
+    } catch (e) {
+      debugPrint('Error fetching unpaid leave days: $e');
+      return 0.0;
+    }
+  }
+
+  /// Fetches staff payroll settings (base salary, statutory & commission rates) for current staff.
   Future<Map<String, dynamic>?> fetchMyPayrollSettings() async {
     final user = currentUser;
     if (user == null) return null;
