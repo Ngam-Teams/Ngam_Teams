@@ -511,20 +511,28 @@ class _LoginScreenState extends State<LoginScreen>
             ],
           ),
 
-          // Action Pills (Language + Theme)
-          Row(
-            children: [
-              // Language Switcher Capsule
-              Container(
+          // Unified 44px Frosted Glass Pill (Language + Theme, matching Ngam & Ngam Business)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(50),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                height: 44.0,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
-                  color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(20),
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : Colors.black.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(50),
                   border: Border.all(
-                    color: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.15)
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 1,
                   ),
                 ),
-                padding: const EdgeInsets.all(3),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     _buildLangChip('EN', currentLang == 'en', () {
                       AppSettings.instance.setLanguage('en');
@@ -532,38 +540,37 @@ class _LoginScreenState extends State<LoginScreen>
                     _buildLangChip('MS', currentLang == 'ms', () {
                       AppSettings.instance.setLanguage('ms');
                     }, isDark),
+                    Container(
+                      width: 1,
+                      height: 18,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.15)
+                          : Colors.black.withValues(alpha: 0.10),
+                    ),
+                    InkWell(
+                      onTap: () => AppSettings.instance.toggleTheme(),
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: HugeIcon(
+                            icon: isDark
+                                ? HugeIcons.strokeRoundedSun03
+                                : HugeIcons.strokeRoundedMoon02,
+                            color: isDark
+                                ? const Color(0xFFFBBF24)
+                                : const Color(0xFF475569),
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-
-              // Theme Toggle Button
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => AppSettings.instance.toggleTheme(),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05),
-                      border: Border.all(
-                        color: isDark ? Colors.white.withValues(alpha: 0.12) : Colors.black.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: Center(
-                      child: HugeIcon(
-                        icon: isDark ? HugeIcons.strokeRoundedSun03 : HugeIcons.strokeRoundedMoon02,
-                        color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF475569),
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
