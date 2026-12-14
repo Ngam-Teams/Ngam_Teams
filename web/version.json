@@ -1,6 +1,6 @@
 {
-  "version": "0.1.25",
-  "build_number": 7,
-  "released_at": "2026-12-09T05:39:23Z",
-  "changelog": "Integrasi Payroll Malaysia selamat dengan Ngam Business: anggaran gaji bersih langsung (KWSP, PERKESO, SIP, PCB, OT & komisen), arkib slip gaji rasmi per-staf dengan RLS, pengesahan terima digital & muat turun PDF rasmi"
+  "version": "0.1.26",
+  "build_number": 8,
+  "released_at": "2026-12-14T15:39:02Z",
+  "changelog": "Auth: halaman log masuk/daftar Ngam Teams 1:1 gaya Ngam Business & terus ke /login bila belum log masuk"
 }
