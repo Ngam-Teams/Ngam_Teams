@@ -1,6 +1,6 @@
 {
-  "version": "0.1.26",
-  "build_number": 8,
-  "released_at": "2026-12-14T15:39:02Z",
-  "changelog": "Auth: halaman log masuk/daftar Ngam Teams 1:1 gaya Ngam Business & terus ke /login bila belum log masuk"
+  "version": "0.1.27",
+  "build_number": 9,
+  "released_at": "2026-12-14T15:44:10Z",
+  "changelog": "Baiki ralat binaan AppSettings.instance.languageCode dalam login_screen.dart"
 }

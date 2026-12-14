@@ -75,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen>
         if (!mounted) return;
         showGlassToast(
           context,
-          AppSettings.instance.language == 'ms'
+          AppSettings.instance.languageCode == 'ms'
               ? 'Akaun berjaya didaftarkan! Sila semak emel atau log masuk.'
               : 'Account registered! Please check your email or sign in.',
         );
@@ -91,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen>
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = AppSettings.instance.language == 'ms'
+        setState(() => _error = AppSettings.instance.languageCode == 'ms'
             ? 'Ralat pengesahan. Sila cuba lagi.'
             : 'Authentication failed. Please try again.');
       }
@@ -102,7 +102,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _forgotPassword() async {
     final email = _emailCtrl.text.trim();
-    final isMs = AppSettings.instance.language == 'ms';
+    final isMs = AppSettings.instance.languageCode == 'ms';
     if (!email.contains('@')) {
       showGlassToast(
         context,
@@ -136,7 +136,7 @@ class _LoginScreenState extends State<LoginScreen>
       listenable: AppSettings.instance,
       builder: (context, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        final isMs = AppSettings.instance.language == 'ms';
+        final isMs = AppSettings.instance.languageCode == 'ms';
         final size = MediaQuery.sizeOf(context);
         final isWide = size.width >= 900;
         final bg = isDark ? const Color(0xFF0A0A0A) : const Color(0xFFF8FAFC);
