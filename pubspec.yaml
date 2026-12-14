@@ -1,7 +1,7 @@
 name: ngam_teams
 description: "Ngam Teams – Staff Portal for the Ngam ecosystem."
 publish_to: 'none'
-version: 0.1.27+9
+version: 0.1.28+10
 
 environment:
   sdk: ^3.8.1
@@ -42,6 +42,7 @@ flutter:
     - .env
     - assets/app.png
     - assets/splash.png
+    - assets/admin_hero_bg.png
 
 flutter_launcher_icons:
   android: true

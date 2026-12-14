@@ -8,8 +8,7 @@ import '../../../core/state/app_settings.dart';
 import '../../../widgets/glass_toast.dart';
 
 /// ============================================================================
-/// Ngam Teams — Staff Auth Portal (Sign In, Register New Staff, Forgot Password)
-/// 1:1 matching Ngam & Ngam Business split/glass login design.
+/// Ngam Teams — Staff Auth Portal (1:1 matching Ngam & Ngam Business)
 /// ============================================================================
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -65,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen>
     });
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
+    final isMs = AppSettings.instance.languageCode == 'ms';
     try {
       if (_isSignUp) {
         await Supabase.instance.client.auth.signUp(
@@ -75,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen>
         if (!mounted) return;
         showGlassToast(
           context,
-          AppSettings.instance.languageCode == 'ms'
+          isMs
               ? 'Akaun berjaya didaftarkan! Sila semak emel atau log masuk.'
               : 'Account registered! Please check your email or sign in.',
         );
@@ -91,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen>
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = AppSettings.instance.languageCode == 'ms'
+        setState(() => _error = isMs
             ? 'Ralat pengesahan. Sila cuba lagi.'
             : 'Authentication failed. Please try again.');
       }
@@ -139,56 +139,39 @@ class _LoginScreenState extends State<LoginScreen>
         final isMs = AppSettings.instance.languageCode == 'ms';
         final size = MediaQuery.sizeOf(context);
         final isWide = size.width >= 900;
-        final bg = isDark ? const Color(0xFF0A0A0A) : const Color(0xFFF8FAFC);
-        final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
-        final textSecondary = isDark ? const Color(0xFFB3B3B3) : const Color(0xFF64748B);
 
         return Scaffold(
-          backgroundColor: bg,
+          backgroundColor: const Color(0xFF0A0A0A),
           body: Stack(
+            fit: StackFit.expand,
             children: [
-              // Ambient Ngam Glow Orbs
-              Positioned(
-                top: -120,
-                left: -80,
-                child: Container(
-                  width: 340,
-                  height: 340,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        _accentBlue.withValues(alpha: isDark ? 0.22 : 0.12),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
+              // 1. Full-bleed Ngam Hero Background Photo (exact match to Ngam & Ngam Business)
+              Image.asset(
+                'assets/admin_hero_bg.png',
+                fit: BoxFit.cover,
               ),
-              Positioned(
-                bottom: -140,
-                right: -100,
-                child: Container(
-                  width: 380,
-                  height: 380,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        _accentBlueGlow.withValues(alpha: isDark ? 0.16 : 0.10),
-                        Colors.transparent,
-                      ],
-                    ),
+              // 2. Dark cinematic overlay
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.70),
+                      Colors.black.withValues(alpha: 0.80),
+                      Colors.black.withValues(alpha: 0.90),
+                    ],
                   ),
                 ),
               ),
 
+              // 3. Main Content
               SafeArea(
                 child: FadeTransition(
                   opacity: _fadeAnim,
                   child: Column(
                     children: [
-                      // Top-Right Unified 44px Frosted Glass Pill (Language + Theme)
+                      // Top-Right 44px Frosted Glass Pill (Translate Icon + Theme Icon, 1:1 with Pic 1 & 2)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                         child: Row(
@@ -202,22 +185,14 @@ class _LoginScreenState extends State<LoginScreen>
                         child: isWide
                             ? Row(
                                 children: [
-                                  Expanded(
-                                    child: _buildLeftBranding(isMs, textPrimary, textSecondary),
-                                  ),
+                                  Expanded(child: _buildLeftBranding(isMs)),
                                   Expanded(
                                     child: Center(
                                       child: SingleChildScrollView(
                                         padding: const EdgeInsets.all(32),
                                         child: ConstrainedBox(
                                           constraints: const BoxConstraints(maxWidth: 420),
-                                          child: _buildAuthCard(
-                                            isDark: isDark,
-                                            isMs: isMs,
-                                            isWide: true,
-                                            textPrimary: textPrimary,
-                                            textSecondary: textSecondary,
-                                          ),
+                                          child: _buildAuthCard(isMs: isMs, isWide: true),
                                         ),
                                       ),
                                     ),
@@ -226,16 +201,10 @@ class _LoginScreenState extends State<LoginScreen>
                               )
                             : Center(
                                 child: SingleChildScrollView(
-                                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(maxWidth: 420),
-                                    child: _buildAuthCard(
-                                      isDark: isDark,
-                                      isMs: isMs,
-                                      isWide: false,
-                                      textPrimary: textPrimary,
-                                      textSecondary: textSecondary,
-                                    ),
+                                    child: _buildAuthCard(isMs: isMs, isWide: false),
                                   ),
                                 ),
                               ),
@@ -252,27 +221,6 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildTopControlPill(bool isDark, bool isMs) {
-    Widget langBtn(String code, bool active) => GestureDetector(
-          onTap: () => AppSettings.instance.setLanguage(code),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              color: active ? _accentBlue : Colors.transparent,
-              borderRadius: BorderRadius.circular(100),
-            ),
-            child: Text(
-              code.toUpperCase(),
-              style: TextStyle(
-                color: active
-                    ? Colors.white
-                    : (isDark ? Colors.white60 : const Color(0xFF475569)),
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        );
-
     return ClipRRect(
       borderRadius: BorderRadius.circular(50),
       child: BackdropFilter(
@@ -281,42 +229,41 @@ class _LoginScreenState extends State<LoginScreen>
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.06)
-                : Colors.black.withValues(alpha: 0.05),
+            color: Colors.white.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(50),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.14)
-                  : Colors.black.withValues(alpha: 0.08),
-            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              langBtn('en', !isMs),
-              langBtn('ms', isMs),
-              Container(
-                width: 1,
-                height: 18,
-                margin: const EdgeInsets.symmetric(horizontal: 6),
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.black.withValues(alpha: 0.10),
+              InkWell(
+                onTap: () => AppSettings.instance.setLanguage(isMs ? 'en' : 'ms'),
+                borderRadius: BorderRadius.circular(20),
+                child: const SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Center(
+                    child: HugeIcon(
+                      icon: HugeIcons.strokeRoundedLanguageSkill,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                ),
               ),
               InkWell(
                 onTap: () => AppSettings.instance.toggleTheme(),
                 borderRadius: BorderRadius.circular(20),
                 child: SizedBox(
-                  width: 34,
-                  height: 34,
+                  width: 38,
+                  height: 38,
                   child: Center(
                     child: HugeIcon(
                       icon: isDark
                           ? HugeIcons.strokeRoundedSun03
                           : HugeIcons.strokeRoundedMoon02,
-                      color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF475569),
-                      size: 18,
+                      color: Colors.white,
+                      size: 19,
                     ),
                   ),
                 ),
@@ -328,111 +275,129 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _buildLeftBranding(bool isMs, Color textPrimary, Color textSecondary) {
+  Widget _buildNgamCircleBadge() {
+    return Container(
+      width: 64,
+      height: 64,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1),
+      ),
+      child: const Text(
+        'Ngam',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeftBranding(bool isMs) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 56),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Image.asset('assets/app.png', width: 64, height: 64),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Ngam Teams',
+          _buildNgamCircleBadge(),
+          const SizedBox(height: 20),
+          const Text(
+            'N G A M   T E A M S',
             style: TextStyle(
-              color: textPrimary,
-              fontSize: 40,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.0,
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 3.5,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+          Text(
+            isMs ? 'PORTAL STAF\nNGAM' : 'NGAM STAFF\nPORTAL',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 40,
+              fontWeight: FontWeight.w900,
+              height: 1.1,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 12),
           Text(
             isMs
                 ? 'Portal staf bersepadu untuk kehadiran, jadual syif, cuti, slip gaji dan operasi harian.'
                 : 'Unified staff portal for attendance, shift rosters, leave, payslips and daily operations.',
-            style: TextStyle(color: textSecondary, fontSize: 15, height: 1.5),
+            style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 14.5, height: 1.5),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAuthCard({
-    required bool isDark,
-    required bool isMs,
-    required bool isWide,
-    required Color textPrimary,
-    required Color textSecondary,
-  }) {
+  Widget _buildAuthCard({required bool isMs, required bool isWide}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!isWide) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Image.asset('assets/app.png', width: 60, height: 60),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Ngam Teams',
+          _buildNgamCircleBadge(),
+          const SizedBox(height: 12),
+          const Text(
+            'N G A M   T E A M S',
             style: TextStyle(
-              color: textPrimary,
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 3.5,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            isMs ? 'Portal Staf' : 'Staff Portal',
-            style: TextStyle(color: textSecondary, fontSize: 13.5),
-          ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
         ],
         ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
               decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.white.withValues(alpha: 0.90),
+                color: Colors.white.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : Colors.black.withValues(alpha: 0.08),
-                ),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
               ),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _isSignUp
-                          ? (isMs ? 'Daftar Staf Baharu' : 'Register New Staff')
-                          : (isMs ? 'Log Masuk' : 'Sign In'),
-                      style: TextStyle(
-                        color: textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                    Center(
+                      child: Text(
+                        _isSignUp
+                            ? (isMs ? 'DAFTAR\nSTAF BAHARU' : 'REGISTER\nNEW STAFF')
+                            : (isMs ? 'LOG MASUK\nSTAF' : 'STAFF\nLOGIN'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                          height: 1.15,
+                          letterSpacing: 0.5,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      isMs
-                          ? 'Gunakan emel kerja yang didaftarkan oleh majikan anda.'
-                          : 'Use your work email registered by your employer.',
-                      style: TextStyle(color: textSecondary, fontSize: 12.5),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        isMs
+                            ? 'Masuk untuk menguruskan kehadiran & operasi anda'
+                            : 'Sign in to manage your shifts & daily operations',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
+                      ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 22),
                     if (_error != null) ...[
                       Container(
                         width: double.infinity,
@@ -450,52 +415,28 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
                     ],
                     if (_isSignUp) ...[
-                      _label(isMs ? 'Nama Penuh' : 'Full Name', textSecondary),
-                      const SizedBox(height: 6),
+                      _fieldLabel(isMs ? 'NAMA PENUH' : 'FULL NAME'),
+                      const SizedBox(height: 8),
                       TextFormField(
                         controller: _nameCtrl,
-                        style: TextStyle(color: textPrimary, fontSize: 14),
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
                         decoration: _inputDeco(
-                          isDark: isDark,
                           hint: isMs ? 'cth. Ahmad bin Ali' : 'e.g. Ahmad bin Ali',
                           icon: HugeIcons.strokeRoundedUser,
                         ),
-                        validator: (v) =>
-                            (v == null || v.trim().isEmpty)
-                                ? (isMs ? 'Nama wajib diisi' : 'Name is required')
-                                : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? (isMs ? 'Nama wajib diisi' : 'Name is required')
+                            : null,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                     ],
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _label(isMs ? 'Emel Kerja' : 'Work Email', textSecondary),
-                        GestureDetector(
-                          onTap: () {
-                            final t = _emailCtrl.text.trim();
-                            if (!t.contains('@')) {
-                              _emailCtrl.text = '$t@ngam.my';
-                            }
-                          },
-                          child: const Text(
-                            '+ @ngam.my',
-                            style: TextStyle(
-                              color: _accentBlue,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
+                    _fieldLabel(isMs ? 'ALAMAT E-MEL KERJA' : 'WORK EMAIL ADDRESS'),
+                    const SizedBox(height: 8),
                     TextFormField(
                       controller: _emailCtrl,
                       keyboardType: TextInputType.emailAddress,
-                      style: TextStyle(color: textPrimary, fontSize: 14),
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
                       decoration: _inputDeco(
-                        isDark: isDark,
                         hint: 'staf@ngam.my',
                         icon: HugeIcons.strokeRoundedMail01,
                       ),
@@ -503,43 +444,41 @@ class _LoginScreenState extends State<LoginScreen>
                           ? (isMs ? 'Masukkan emel yang sah' : 'Enter a valid email')
                           : null,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        _label(isMs ? 'Kata Laluan' : 'Password', textSecondary),
+                        _fieldLabel(isMs ? 'KATA LALUAN' : 'PASSWORD'),
                         if (!_isSignUp)
                           GestureDetector(
                             onTap: _forgotPassword,
                             child: Text(
-                              isMs ? 'Lupa kata laluan?' : 'Forgot password?',
+                              isMs ? 'Lupa Kata Laluan?' : 'Forgot Password?',
                               style: const TextStyle(
                                 color: _accentBlue,
-                                fontSize: 11.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     TextFormField(
                       controller: _passwordCtrl,
                       obscureText: _obscurePassword,
-                      style: TextStyle(color: textPrimary, fontSize: 14),
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
                       onFieldSubmitted: (_) => _submit(),
                       decoration: _inputDeco(
-                        isDark: isDark,
                         hint: '••••••••',
                         icon: HugeIcons.strokeRoundedLockPassword,
                         suffix: IconButton(
-                          onPressed: () =>
-                              setState(() => _obscurePassword = !_obscurePassword),
+                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                           icon: Icon(
                             _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            color: textSecondary,
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: Colors.white54,
                             size: 18,
                           ),
                         ),
@@ -548,22 +487,22 @@ class _LoginScreenState extends State<LoginScreen>
                           ? (isMs ? 'Minimum 6 aksara' : 'Minimum 6 characters')
                           : null,
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 24),
                     GestureDetector(
                       onTap: _loading ? null : _submit,
                       child: Container(
                         width: double.infinity,
-                        height: 48,
+                        height: 50,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
                             colors: [_accentBlue, _accentBlueGlow],
                           ),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(50),
                           boxShadow: [
                             BoxShadow(
-                              color: _accentBlue.withValues(alpha: 0.32),
-                              blurRadius: 14,
+                              color: _accentBlue.withValues(alpha: 0.40),
+                              blurRadius: 18,
                               offset: const Offset(0, 6),
                             ),
                           ],
@@ -579,17 +518,18 @@ class _LoginScreenState extends State<LoginScreen>
                               )
                             : Text(
                                 _isSignUp
-                                    ? (isMs ? 'Daftar Akaun' : 'Create Account')
-                                    : (isMs ? 'Log Masuk' : 'Sign In'),
+                                    ? (isMs ? 'DAFTAR AKAUN' : 'CREATE ACCOUNT')
+                                    : (isMs ? 'LOG MASUK KE PORTAL' : 'SIGN IN'),
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
                                 ),
                               ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     Center(
                       child: GestureDetector(
                         onTap: () => setState(() {
@@ -598,17 +538,17 @@ class _LoginScreenState extends State<LoginScreen>
                         }),
                         child: Text.rich(
                           TextSpan(
-                            style: TextStyle(color: textSecondary, fontSize: 12.5),
+                            style: const TextStyle(color: Color(0xFFB3B3B3), fontSize: 12.5),
                             children: [
                               TextSpan(
                                 text: _isSignUp
-                                    ? (isMs ? 'Sudah ada akaun? ' : 'Already have an account? ')
-                                    : (isMs ? 'Staf baharu? ' : 'New staff? '),
+                                    ? (isMs ? 'Sudah mempunyai akaun? ' : 'Already have an account? ')
+                                    : (isMs ? 'Belum mempunyai akaun staf? ' : "Don't have an account? "),
                               ),
                               TextSpan(
                                 text: _isSignUp
                                     ? (isMs ? 'Log Masuk' : 'Sign In')
-                                    : (isMs ? 'Daftar di sini' : 'Register here'),
+                                    : (isMs ? 'Daftar' : 'Sign Up'),
                                 style: const TextStyle(
                                   color: _accentBlue,
                                   fontWeight: FontWeight.w700,
@@ -631,7 +571,7 @@ class _LoginScreenState extends State<LoginScreen>
           builder: (_, ver, __) => Text(
             'Ngam Teams $ver',
             style: TextStyle(
-              color: textSecondary.withValues(alpha: 0.7),
+              color: Colors.white.withValues(alpha: 0.45),
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
@@ -641,52 +581,39 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  Widget _label(String text, Color color) => Text(
-        text,
-        style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+  Widget _fieldLabel(String label) => Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white70,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.0,
+        ),
       );
 
   InputDecoration _inputDeco({
-    required bool isDark,
     required String hint,
     required dynamic icon,
     Widget? suffix,
   }) =>
       InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(
-          color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.32),
-          fontSize: 13.5,
-        ),
+        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 13.5),
         prefixIcon: Padding(
           padding: const EdgeInsets.all(13),
-          child: HugeIcon(
-            icon: icon,
-            color: isDark ? Colors.white54 : const Color(0xFF64748B),
-            size: 18,
-          ),
+          child: HugeIcon(icon: icon, color: Colors.white54, size: 18),
         ),
         suffixIcon: suffix,
         filled: true,
-        fillColor: isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.04),
+        fillColor: Colors.white.withValues(alpha: 0.05),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : Colors.black.withValues(alpha: 0.08),
-          ),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.12)
-                : Colors.black.withValues(alpha: 0.08),
-          ),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
