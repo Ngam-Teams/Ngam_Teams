@@ -1,6 +1,6 @@
 {
-  "version": "0.1.28",
-  "build_number": 10,
-  "released_at": "2026-12-14T15:57:11Z",
-  "changelog": "Auth: padankan reka bentuk log masuk/daftar Ngam Teams 1:1 sebijik dengan Ngam & Ngam Business (latar hero, lencana bulat Ngam, pil 44px, butang pil)"
+  "version": "0.1.29",
+  "build_number": 11,
+  "released_at": "2026-12-15T14:29:46Z",
+  "changelog": "Prestasi PWA: aktifkan WebAssembly (--wasm), tree-shake font ikon, preconnect/preload & mampatkan aset besar"
 }
