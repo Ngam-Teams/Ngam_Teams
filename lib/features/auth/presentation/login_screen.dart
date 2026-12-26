@@ -306,65 +306,9 @@ class _LoginScreenState extends State<LoginScreen>
           languageTooltip: context.tr('auth.tooltip_language'),
           onToggleTheme: () => AppSettings.instance.toggleTheme(),
           themeTooltip: context.tr('auth.tooltip_theme'),
-          footerExtra: _buildVersionPill(isDark, palette),
           card: _buildLoginForm(isDark, palette),
         ),
       ),
-    );
-  }
-
-  Widget _buildVersionPill(bool isDark, NgamAuthPalette palette) {
-    return ValueListenableBuilder<String>(
-      valueListenable: AppUpdateService.versionNotifier,
-      builder: (context, ver, _) {
-        return ValueListenableBuilder<AppReleaseInfo?>(
-          valueListenable: AppUpdateService.availableUpdateNotifier,
-          builder: (context, update, _) {
-            final hasUpdate = update != null;
-            final Color pillColor =
-                hasUpdate ? Colors.amberAccent : NgamAuthPalette.accentBlue;
-            return Tooltip(
-              message: context.tr('update.check_tooltip'),
-              child: InkWell(
-                onTap: () {
-                  if (update != null) {
-                    AppUpdateService.showUpdateDialog(context, update);
-                  } else {
-                    AppUpdateService.checkManually(context);
-                  }
-                },
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: pillColor.withValues(alpha: hasUpdate ? 0.14 : 0.08),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color:
-                          pillColor.withValues(alpha: hasUpdate ? 0.45 : 0.25),
-                    ),
-                  ),
-                  child: Text(
-                    hasUpdate
-                        ? 'Ngam Teams v$ver • ${context.tr('update.tap_to_update')}'
-                        : 'Ngam Teams v$ver • ${context.tr('update.latest_pill')}',
-                    style: TextStyle(
-                      color: hasUpdate
-                          ? Colors.amberAccent
-                          : palette.textSecondary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 
@@ -376,33 +320,24 @@ class _LoginScreenState extends State<LoginScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            context.tr('auth.welcome_title'),
+            _isSignUpMode
+                ? context.tr('auth.card_register_title')
+                : context.tr('auth.card_sign_in_title'),
             textAlign: TextAlign.center,
             style: GoogleFonts.outfit(
-              fontSize: 22,
+              fontSize: 21,
               fontWeight: FontWeight.w800,
               color: palette.textPrimary,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            context.tr('auth.portal_badge'),
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.4,
-              color: palette.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
 
-          // Segmented Mode Toggle (Sign In vs New Staff)
+          // Compact Segmented Mode Toggle (Sign In | Register)
           Container(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: palette.inputFill,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: palette.inputBorder),
             ),
             child: Row(
@@ -418,15 +353,15 @@ class _LoginScreenState extends State<LoginScreen>
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                         color: !_isSignUpMode
                             ? NgamAuthPalette.accentBlue
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                       child: Text(
-                        context.tr('auth.sign_in'),
+                        context.tr('auth.tab_sign_in'),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -452,15 +387,15 @@ class _LoginScreenState extends State<LoginScreen>
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
                         color: _isSignUpMode
                             ? NgamAuthPalette.accentBlue
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(9),
                       ),
                       child: Text(
-                        context.tr('auth.register_tab'),
+                        context.tr('auth.tab_register'),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -478,14 +413,14 @@ class _LoginScreenState extends State<LoginScreen>
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
 
           if (_errorMessage != null) ...[
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: NgamAuthPalette.errorRed.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: NgamAuthPalette.errorRed.withValues(alpha: 0.35),
                 ),
@@ -495,15 +430,15 @@ class _LoginScreenState extends State<LoginScreen>
                   const HugeIcon(
                     icon: HugeIcons.strokeRoundedAlertCircle,
                     color: NgamAuthPalette.errorRed,
-                    size: 18,
+                    size: 17,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _errorMessage!,
                       style: GoogleFonts.inter(
                         color: NgamAuthPalette.errorRed,
-                        fontSize: 12.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -511,7 +446,7 @@ class _LoginScreenState extends State<LoginScreen>
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
           ],
 
           // Work Email Field + @ngam.my chip
@@ -531,9 +466,9 @@ class _LoginScreenState extends State<LoginScreen>
                 onTap: _appendDomain,
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: NgamAuthPalette.accentBlue.withValues(alpha: 0.12),
+                    color: NgamAuthPalette.accentBlue.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
@@ -548,7 +483,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           TextFormField(
             controller: _emailController,
             keyboardType: TextInputType.emailAddress,
@@ -559,7 +494,7 @@ class _LoginScreenState extends State<LoginScreen>
               prefixIcon: HugeIcons.strokeRoundedMail01,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 11),
 
           // Password Field
           Text(
@@ -571,7 +506,7 @@ class _LoginScreenState extends State<LoginScreen>
               color: palette.textSecondary,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           TextFormField(
             controller: _passwordController,
             obscureText: _obscurePassword,
@@ -594,7 +529,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
           // Remember Me & Forgot Password
           Row(
@@ -605,15 +540,15 @@ class _LoginScreenState extends State<LoginScreen>
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 22,
-                      height: 22,
+                      width: 20,
+                      height: 20,
                       child: Checkbox(
                         value: _rememberMe,
                         onChanged: (val) =>
                             setState(() => _rememberMe = val ?? false),
                         activeColor: NgamAuthPalette.accentBlue,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                       ),
                     ),
@@ -633,7 +568,7 @@ class _LoginScreenState extends State<LoginScreen>
                 style: TextButton.styleFrom(
                   foregroundColor: NgamAuthPalette.accentBlue,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -647,11 +582,11 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
 
           // Primary CTA Button
           SizedBox(
-            height: 50,
+            height: 46,
             child: ElevatedButton(
               onPressed: _loading ? null : () => _handleLogin(),
               style: ElevatedButton.styleFrom(
@@ -678,19 +613,19 @@ class _LoginScreenState extends State<LoginScreen>
                       style: GoogleFonts.outfit(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
+                        letterSpacing: 0.3,
                       ),
                     ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 11),
 
           // Divider
           Row(
             children: [
               Expanded(child: Divider(color: palette.dividerColor)),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Text(
                   context.tr('auth.or_divider'),
                   style: GoogleFonts.inter(
@@ -703,11 +638,11 @@ class _LoginScreenState extends State<LoginScreen>
               Expanded(child: Divider(color: palette.dividerColor)),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Quick Staff Demo Sign In
           SizedBox(
-            height: 46,
+            height: 44,
             child: OutlinedButton(
               onPressed:
                   _loading ? null : () => _handleLogin(isQuickDemo: true),
@@ -724,7 +659,7 @@ class _LoginScreenState extends State<LoginScreen>
                   const HugeIcon(
                     icon: HugeIcons.strokeRoundedFlash,
                     color: Color(0xFFF59E0B),
-                    size: 18,
+                    size: 17,
                   ),
                   const SizedBox(width: 8),
                   Text(
@@ -747,13 +682,13 @@ class _LoginScreenState extends State<LoginScreen>
               style: TextButton.styleFrom(
                 foregroundColor: palette.textSecondary,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               child: Text(
                 context.tr('auth.fill_demo'),
-                style: GoogleFonts.inter(fontSize: 12),
+                style: GoogleFonts.inter(fontSize: 11.5),
               ),
             ),
           ),
