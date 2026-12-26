@@ -1,6 +1,6 @@
 {
-  "version": "0.1.32",
-  "build_number": 14,
-  "released_at": "2026-12-26T08:04:12Z",
-  "changelog": "Selaraskan 1:1 gaya Log Masuk/Daftar dengan Ngam Business (buang tab & Quick Demo), baiki teks terpotong, pin hak cipta 2 baris, panjangkan Aurora & perkemas Mod Cerah."
+  "version": "0.1.33",
+  "build_number": 15,
+  "released_at": "2026-12-26T11:02:38Z",
+  "changelog": "Aurora penuh skrin tanpa garisan, glassmorphism 5px, buang cip + @ngam.my, tambah Teruskan dengan Google & sinkron warna status bar PWA."
 }

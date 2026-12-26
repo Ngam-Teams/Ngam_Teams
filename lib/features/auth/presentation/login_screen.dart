@@ -1,9 +1,10 @@
 // =============================================================================
 // login_screen.dart
 // Unified Aurora Login Screen for Ngam Teams – Staff Portal.
-// 1:1 layout rhythm with Ngam & Ngam Business (no tab bar, no quick demo).
+// 1:1 layout rhythm with Ngam & Ngam Business (Google OAuth, zero tab/demo).
 // =============================================================================
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -14,6 +15,7 @@ import '../../../core/localization/app_translations.dart';
 import '../../../core/services/app_update_service.dart';
 import '../../../core/state/app_settings.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/pwa_theme_bridge.dart';
 import '../../../widgets/glass_toast.dart';
 import '../../../widgets/ngam_aurora_auth_shell.dart';
 
@@ -43,6 +45,9 @@ class _LoginScreenState extends State<LoginScreen>
     super.initState();
     AppUpdateService.getAppVersion();
     AppUpdateService.checkForUpdate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) applyAppThemeOverlay(context.isDark);
+    });
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 450),
@@ -62,18 +67,30 @@ class _LoginScreenState extends State<LoginScreen>
     super.dispose();
   }
 
-  /// Appends the official staff domain (@ngam.my) if not present.
-  void _appendDomain() {
-    final text = _emailController.text.trim();
-    if (text.isEmpty) {
-      _emailController.text = 'staff@ngam.my';
-    } else if (!text.contains('@')) {
-      _emailController.text = '$text@ngam.my';
+  Future<void> _handleGoogleLogin() async {
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
+    try {
+      await Supabase.instance.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? Uri.base.origin : null,
+      );
+      if (mounted && Supabase.instance.client.auth.currentUser != null) {
+        context.go('/');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = e
+              .toString()
+              .replaceAll('Exception: ', '')
+              .replaceAll('AuthException: ', '');
+          _loading = false;
+        });
+      }
     }
-    _emailController.selection = TextSelection.fromPosition(
-      TextPosition(offset: _emailController.text.length),
-    );
-    setState(() {});
   }
 
   Future<void> _handleSubmit() async {
@@ -270,7 +287,11 @@ class _LoginScreenState extends State<LoginScreen>
                 .setLanguage(currentLang == 'en' ? 'ms' : 'en');
           },
           languageTooltip: context.tr('auth.tooltip_language'),
-          onToggleTheme: () => AppSettings.instance.toggleTheme(),
+          onToggleTheme: () {
+            final nextDark = !isDark;
+            AppSettings.instance.toggleTheme();
+            applyAppThemeOverlay(nextDark);
+          },
           themeTooltip: context.tr('auth.tooltip_theme'),
           card: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
@@ -355,39 +376,15 @@ class _LoginScreenState extends State<LoginScreen>
               const SizedBox(height: 14),
             ],
 
-            // Work Email Field + @ngam.my chip
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  context.tr('auth.email').toUpperCase(),
-                  style: GoogleFonts.inter(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: palette.textSecondary,
-                  ),
-                ),
-                GestureDetector(
-                  onTap: _appendDomain,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: NgamAuthPalette.accentBlue.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '+ @ngam.my',
-                      style: TextStyle(
-                        color: NgamAuthPalette.accentBlue,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+            // Work Email Field (clean, without + @ngam.my chip)
+            Text(
+              context.tr('auth.email').toUpperCase(),
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: palette.textSecondary,
+              ),
             ),
             const SizedBox(height: 5),
             TextFormField(
@@ -402,7 +399,7 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             const SizedBox(height: 12),
 
-            // Password Field + Forgot Password link (exact Ngam Business rhythm)
+            // Password Field + Forgot Password link
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -454,7 +451,7 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             const SizedBox(height: 18),
 
-            // Primary CTA Button (zero vertical clipping)
+            // Primary CTA Button
             SizedBox(
               height: 46,
               child: ElevatedButton(
@@ -492,9 +489,67 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Footer: Switch between Sign In & Register (1:1 Ngam Business)
+            // Divider
+            Row(
+              children: [
+                Expanded(
+                    child: Container(height: 1, color: palette.dividerColor)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    context.tr('auth.or_divider'),
+                    style: GoogleFonts.inter(
+                      color: palette.textMuted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Expanded(
+                    child: Container(height: 1, color: palette.dividerColor)),
+              ],
+            ),
+            const SizedBox(height: 11),
+
+            // Continue with Google Button (1:1 Ngam & Ngam Business)
+            SizedBox(
+              height: 44,
+              child: OutlinedButton(
+                onPressed: _loading ? null : _handleGoogleLogin,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: palette.textPrimary,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: palette.secondaryBtnBg,
+                  side: BorderSide(color: palette.secondaryBtnBorder, width: 1),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset('assets/google_logo.png',
+                        width: 18, height: 18),
+                    const SizedBox(width: 10),
+                    Text(
+                      context.tr('auth.continue_google'),
+                      style: GoogleFonts.inter(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Footer: Switch between Sign In & Register
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

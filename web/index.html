@@ -31,7 +31,21 @@
   <meta name="author" content="Ngam Teams">
   <meta name="application-name" content="Ngam Teams">
   <meta name="app-version" content="0.1.23">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0C0C0C">
+  <script>
+    window.updatePwaThemeColor = function(isDark) {
+      var color = isDark ? '#0C0C0C' : '#F2F2F7';
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'theme-color';
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute('content', color);
+      if (document.documentElement) document.documentElement.style.backgroundColor = color;
+      if (document.body) document.body.style.backgroundColor = color;
+    };
+  </script>
   <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
   <link rel="canonical" href="https://teams.ngam.dev/">
 

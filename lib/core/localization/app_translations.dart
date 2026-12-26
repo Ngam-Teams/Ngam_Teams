@@ -114,6 +114,7 @@ class AppTranslations {
       'auth.register_tab': 'Register',
       'auth.register_cta': 'Create Staff Account',
       'auth.or_divider': 'or',
+      'auth.continue_google': 'Continue with Google',
       'auth.tooltip_language': 'Change Language',
       'auth.tooltip_theme': 'Toggle Theme',
 
@@ -246,6 +247,7 @@ class AppTranslations {
       'auth.register_tab': 'Daftar',
       'auth.register_cta': 'Cipta Akaun Staf',
       'auth.or_divider': 'atau',
+      'auth.continue_google': 'Teruskan dengan Google',
       'auth.tooltip_language': 'Tukar Bahasa',
       'auth.tooltip_theme': 'Tukar Tema',
 
