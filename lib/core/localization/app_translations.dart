@@ -96,6 +96,16 @@ class AppTranslations {
       'auth.forgot_dialog_title': 'Password Reset Help',
       'auth.forgot_dialog_desc': 'Staff account credentials are managed centrally. Please reach out to your HR administrator or IT Helpdesk to request a password reset.',
       'auth.close': 'Close',
+      'auth.product_pill': 'Teams',
+      'auth.hero_title': 'Work together,\nship faster.',
+      'auth.hero_bullet_1': 'Clock in attendance, shifts & leave requests effortlessly',
+      'auth.hero_bullet_2': 'Internal notices, HR directory & team updates in real time',
+      'auth.hero_bullet_3': 'Protected by Ngam Enterprise Identity & Clearance',
+      'auth.register_tab': 'New Staff',
+      'auth.register_cta': 'Register & Connect Workplace',
+      'auth.or_divider': 'or',
+      'auth.tooltip_language': 'Change Language',
+      'auth.tooltip_theme': 'Toggle Theme',
 
       // App Updates & Version
       'update.available_title': 'New Update Available!',
@@ -208,6 +218,16 @@ class AppTranslations {
       'auth.forgot_dialog_title': 'Bantuan Tetapan Kata Laluan',
       'auth.forgot_dialog_desc': 'Kredensial akaun staf diuruskan secara berpusat. Sila hubungi pentadbir HR atau Meja Bantuan IT anda untuk menetapkan semula kata laluan.',
       'auth.close': 'Tutup',
+      'auth.product_pill': 'Teams',
+      'auth.hero_title': 'Bekerja bersama,\nlebih pantas.',
+      'auth.hero_bullet_1': 'Rekod kehadiran, syif & permohonan cuti dengan mudah',
+      'auth.hero_bullet_2': 'Notis dalaman, direktori HR & kemas kini pasukan masa nyata',
+      'auth.hero_bullet_3': 'Dilindungi oleh Identiti & Pelepasan Perusahaan Ngam',
+      'auth.register_tab': 'Staf Baharu',
+      'auth.register_cta': 'Daftar & Sambung Tempat Kerja',
+      'auth.or_divider': 'atau',
+      'auth.tooltip_language': 'Tukar Bahasa',
+      'auth.tooltip_theme': 'Tukar Tema',
 
       // App Updates & Version
       'update.available_title': 'Kemas Kini Baharu!',
