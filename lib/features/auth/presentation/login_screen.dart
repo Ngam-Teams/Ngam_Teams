@@ -1,7 +1,7 @@
 // =============================================================================
 // login_screen.dart
 // Unified Aurora Login Screen for Ngam Teams – Staff Portal.
-// 2-Column Desktop + Centered Mobile, real assets/app.png logo, zero-lag Aurora
+// 1:1 layout rhythm with Ngam & Ngam Business (no tab bar, no quick demo).
 // =============================================================================
 
 import 'package:flutter/material.dart';
@@ -33,7 +33,6 @@ class _LoginScreenState extends State<LoginScreen>
   bool _loading = false;
   bool _isSignUpMode = false;
   bool _obscurePassword = true;
-  bool _rememberMe = true;
   String? _errorMessage;
 
   late AnimationController _animController;
@@ -77,29 +76,8 @@ class _LoginScreenState extends State<LoginScreen>
     setState(() {});
   }
 
-  /// Auto-fills demo credentials for rapid developer or showcase testing.
-  void _fillDemoCredentials() {
-    setState(() {
-      _emailController.text = 'ariff@ngam.my';
-      _passwordController.text = 'NgamTeams#2026';
-      _errorMessage = null;
-    });
-    showGlassToast(
-      context,
-      context.tr('auth.demo_account_hint'),
-      customIcon: Icons.bolt_rounded,
-      customColor: AppColors.primary,
-    );
-  }
-
-  /// Performs primary sign in via Supabase or graceful fallback.
-  Future<void> _handleLogin({bool isQuickDemo = false}) async {
+  Future<void> _handleSubmit() async {
     FocusScope.of(context).unfocus();
-
-    if (isQuickDemo) {
-      _emailController.text = 'ariff@ngam.my';
-      _passwordController.text = 'NgamTeams#2026';
-    }
 
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -120,29 +98,17 @@ class _LoginScreenState extends State<LoginScreen>
     });
 
     try {
-      bool supabaseSuccess = false;
-      try {
-        final client = Supabase.instance.client;
-        if (_isSignUpMode) {
-          final res = await client.auth.signUp(
-            email: email,
-            password: password,
-          );
-          if (res.user != null) supabaseSuccess = true;
-        } else {
-          final res = await client.auth.signInWithPassword(
-            email: email,
-            password: password,
-          );
-          if (res.user != null) supabaseSuccess = true;
-        }
-      } catch (sbError) {
-        if (sbError is AuthException) rethrow;
-        if (!isQuickDemo) rethrow;
-      }
-
-      if (!supabaseSuccess) {
-        await Future.delayed(const Duration(milliseconds: 650));
+      final client = Supabase.instance.client;
+      if (_isSignUpMode) {
+        await client.auth.signUp(
+          email: email,
+          password: password,
+        );
+      } else {
+        await client.auth.signInWithPassword(
+          email: email,
+          password: password,
+        );
       }
 
       if (mounted) {
@@ -178,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen>
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        backgroundColor: palette.cardBg,
+        backgroundColor: isDark ? const Color(0xFF1E1E24) : Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
           side: BorderSide(color: palette.cardBorder),
@@ -306,393 +272,263 @@ class _LoginScreenState extends State<LoginScreen>
           languageTooltip: context.tr('auth.tooltip_language'),
           onToggleTheme: () => AppSettings.instance.toggleTheme(),
           themeTooltip: context.tr('auth.tooltip_theme'),
-          card: _buildLoginForm(isDark, palette),
+          card: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, anim) =>
+                FadeTransition(opacity: anim, child: child),
+            child: _buildAuthForm(isDark, palette),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildLoginForm(bool isDark, NgamAuthPalette palette) {
-    return Form(
-      key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _isSignUpMode
-                ? context.tr('auth.card_register_title')
-                : context.tr('auth.card_sign_in_title'),
-            textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              color: palette.textPrimary,
+  Widget _buildAuthForm(bool isDark, NgamAuthPalette palette) {
+    return KeyedSubtree(
+      key: ValueKey(_isSignUpMode ? 'teams_register' : 'teams_login'),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _isSignUpMode
+                  ? context.tr('auth.card_register_title')
+                  : context.tr('auth.card_sign_in_title'),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.outfit(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+                color: palette.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 4),
+            Text(
+              _isSignUpMode
+                  ? context.tr('auth.card_register_sub')
+                  : context.tr('auth.card_sign_in_sub'),
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 12.5,
+                color: palette.textSecondary,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 18),
 
-          // Compact Segmented Mode Toggle (Sign In | Register)
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: palette.inputFill,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.inputBorder),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (_isSignUpMode) {
-                        setState(() {
-                          _isSignUpMode = false;
-                          _errorMessage = null;
-                        });
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: !_isSignUpMode
-                            ? NgamAuthPalette.accentBlue
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
+            if (_errorMessage != null) ...[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: NgamAuthPalette.errorRed.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: NgamAuthPalette.errorRed.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const HugeIcon(
+                      icon: HugeIcons.strokeRoundedAlertCircle,
+                      color: NgamAuthPalette.errorRed,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: Text(
-                        context.tr('auth.tab_sign_in'),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        _errorMessage!,
                         style: GoogleFonts.inter(
-                          color: !_isSignUpMode
-                              ? Colors.white
-                              : palette.textSecondary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
+                          color: NgamAuthPalette.errorRed,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+
+            // Work Email Field + @ngam.my chip
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  context.tr('auth.email').toUpperCase(),
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: palette.textSecondary,
                   ),
                 ),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (!_isSignUpMode) {
-                        setState(() {
-                          _isSignUpMode = true;
-                          _errorMessage = null;
-                        });
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _isSignUpMode
-                            ? NgamAuthPalette.accentBlue
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Text(
-                        context.tr('auth.tab_register'),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.inter(
-                          color: _isSignUpMode
-                              ? Colors.white
-                              : palette.textSecondary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
+                GestureDetector(
+                  onTap: _appendDomain,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: NgamAuthPalette.accentBlue.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      '+ @ngam.my',
+                      style: TextStyle(
+                        color: NgamAuthPalette.accentBlue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 14),
-
-          if (_errorMessage != null) ...[
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: NgamAuthPalette.errorRed.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: NgamAuthPalette.errorRed.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const HugeIcon(
-                    icon: HugeIcons.strokeRoundedAlertCircle,
-                    color: NgamAuthPalette.errorRed,
-                    size: 17,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: GoogleFonts.inter(
-                        color: NgamAuthPalette.errorRed,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 5),
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              style: GoogleFonts.inter(color: palette.textPrimary, fontSize: 14),
+              decoration: palette.inputDecoration(
+                hintText: context.tr('auth.email_hint'),
+                prefixIcon: HugeIcons.strokeRoundedMail01,
               ),
             ),
             const SizedBox(height: 12),
-          ],
 
-          // Work Email Field + @ngam.my chip
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                context.tr('auth.email').toUpperCase(),
-                style: GoogleFonts.inter(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                  color: palette.textSecondary,
-                ),
-              ),
-              GestureDetector(
-                onTap: _appendDomain,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: NgamAuthPalette.accentBlue.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    '+ @ngam.my',
-                    style: TextStyle(
-                      color: NgamAuthPalette.accentBlue,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
+            // Password Field + Forgot Password link (exact Ngam Business rhythm)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  context.tr('auth.password').toUpperCase(),
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                    color: palette.textSecondary,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          TextFormField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            style: GoogleFonts.inter(color: palette.textPrimary, fontSize: 14),
-            decoration: palette.inputDecoration(
-              hintText: context.tr('auth.email_hint'),
-              prefixIcon: HugeIcons.strokeRoundedMail01,
-            ),
-          ),
-          const SizedBox(height: 11),
-
-          // Password Field
-          Text(
-            context.tr('auth.password').toUpperCase(),
-            style: GoogleFonts.inter(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-              color: palette.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 5),
-          TextFormField(
-            controller: _passwordController,
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _handleLogin(),
-            style: GoogleFonts.inter(color: palette.textPrimary, fontSize: 14),
-            decoration: palette.inputDecoration(
-              hintText: context.tr('auth.password_hint'),
-              prefixIcon: HugeIcons.strokeRoundedLockKey,
-              suffixIcon: IconButton(
-                icon: HugeIcon(
-                  icon: _obscurePassword
-                      ? HugeIcons.strokeRoundedView
-                      : HugeIcons.strokeRoundedViewOff,
-                  color: palette.textSecondary,
-                  size: 18,
-                ),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Remember Me & Forgot Password
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              GestureDetector(
-                onTap: () => setState(() => _rememberMe = !_rememberMe),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: Checkbox(
-                        value: _rememberMe,
-                        onChanged: (val) =>
-                            setState(() => _rememberMe = val ?? false),
-                        activeColor: NgamAuthPalette.accentBlue,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.tr('auth.remember_me'),
+                if (!_isSignUpMode)
+                  GestureDetector(
+                    onTap: () => _showForgotPasswordDialog(isDark),
+                    child: Text(
+                      context.tr('auth.forgot_password'),
                       style: GoogleFonts.inter(
                         fontSize: 12,
-                        color: palette.textSecondary,
+                        fontWeight: FontWeight.w600,
+                        color: NgamAuthPalette.accentBlue,
                       ),
                     ),
-                  ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            TextFormField(
+              controller: _passwordController,
+              obscureText: _obscurePassword,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _handleSubmit(),
+              style: GoogleFonts.inter(color: palette.textPrimary, fontSize: 14),
+              decoration: palette.inputDecoration(
+                hintText: context.tr('auth.password_hint'),
+                prefixIcon: HugeIcons.strokeRoundedLockKey,
+                suffixIcon: IconButton(
+                  icon: HugeIcon(
+                    icon: _obscurePassword
+                        ? HugeIcons.strokeRoundedView
+                        : HugeIcons.strokeRoundedViewOff,
+                    color: palette.textSecondary,
+                    size: 18,
+                  ),
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
                 ),
               ),
-              TextButton(
-                onPressed: () => _showForgotPasswordDialog(isDark),
-                style: TextButton.styleFrom(
-                  foregroundColor: NgamAuthPalette.accentBlue,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            ),
+            const SizedBox(height: 18),
+
+            // Primary CTA Button (zero vertical clipping)
+            SizedBox(
+              height: 46,
+              child: ElevatedButton(
+                onPressed: _loading ? null : _handleSubmit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: NgamAuthPalette.accentBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  context.tr('auth.forgot_password'),
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // Primary CTA Button
-          SizedBox(
-            height: 46,
-            child: ElevatedButton(
-              onPressed: _loading ? null : () => _handleLogin(),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: NgamAuthPalette.accentBlue,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: _loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: Colors.white,
+                child: _loading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        _isSignUpMode
+                            ? context.tr('auth.register_cta')
+                            : context.tr('auth.sign_in'),
+                        style: GoogleFonts.outfit(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                          color: Colors.white,
+                        ),
                       ),
-                    )
-                  : Text(
-                      _isSignUpMode
-                          ? context.tr('auth.register_cta')
-                          : context.tr('auth.sign_in'),
-                      style: GoogleFonts.outfit(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
+              ),
             ),
-          ),
-          const SizedBox(height: 11),
+            const SizedBox(height: 16),
 
-          // Divider
-          Row(
-            children: [
-              Expanded(child: Divider(color: palette.dividerColor)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  context.tr('auth.or_divider'),
+            // Footer: Switch between Sign In & Register (1:1 Ngam Business)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  _isSignUpMode
+                      ? context.tr('auth.have_account')
+                      : context.tr('auth.no_account'),
                   style: GoogleFonts.inter(
-                    color: palette.textMuted,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
+                    color: palette.textSecondary,
                   ),
                 ),
-              ),
-              Expanded(child: Divider(color: palette.dividerColor)),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Quick Staff Demo Sign In
-          SizedBox(
-            height: 44,
-            child: OutlinedButton(
-              onPressed:
-                  _loading ? null : () => _handleLogin(isQuickDemo: true),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(color: palette.secondaryBtnBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                backgroundColor: palette.secondaryBtnBg,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const HugeIcon(
-                    icon: HugeIcons.strokeRoundedFlash,
-                    color: Color(0xFFF59E0B),
-                    size: 17,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.tr('auth.demo_sign_in'),
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _isSignUpMode = !_isSignUpMode;
+                      _errorMessage = null;
+                    });
+                  },
+                  child: Text(
+                    _isSignUpMode
+                        ? context.tr('auth.sign_in_link')
+                        : context.tr('auth.sign_up_link'),
                     style: GoogleFonts.inter(
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13.5,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: NgamAuthPalette.accentBlue,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 6),
-
-          Center(
-            child: TextButton(
-              onPressed: _fillDemoCredentials,
-              style: TextButton.styleFrom(
-                foregroundColor: palette.textSecondary,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              child: Text(
-                context.tr('auth.fill_demo'),
-                style: GoogleFonts.inter(fontSize: 11.5),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

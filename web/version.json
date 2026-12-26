@@ -1,6 +1,6 @@
 {
-  "version": "0.1.31",
-  "build_number": 13,
-  "released_at": "2026-12-26T07:09:51Z",
-  "changelog": "Naikkan latar Aurora, tambah glassmorphism kad auth, perkemas tab Log Masuk/Daftar, buang pill label & versi bawah, seragamkan 2 baris l10n serta padatkan skrin mudah alih."
+  "version": "0.1.32",
+  "build_number": 14,
+  "released_at": "2026-12-26T08:04:12Z",
+  "changelog": "Selaraskan 1:1 gaya Log Masuk/Daftar dengan Ngam Business (buang tab & Quick Demo), baiki teks terpotong, pin hak cipta 2 baris, panjangkan Aurora & perkemas Mod Cerah."
 }
