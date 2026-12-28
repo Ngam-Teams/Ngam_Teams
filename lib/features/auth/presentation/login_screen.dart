@@ -435,12 +435,12 @@ class _LoginScreenState extends State<LoginScreen>
               style: GoogleFonts.inter(color: palette.textPrimary, fontSize: 14),
               decoration: palette.inputDecoration(
                 hintText: context.tr('auth.password_hint'),
-                prefixIcon: HugeIcons.strokeRoundedLockKey,
+                prefixIcon: HugeIcons.strokeRoundedLockPassword,
                 suffixIcon: IconButton(
                   icon: HugeIcon(
                     icon: _obscurePassword
-                        ? HugeIcons.strokeRoundedView
-                        : HugeIcons.strokeRoundedViewOff,
+                        ? HugeIcons.strokeRoundedViewOff
+                        : HugeIcons.strokeRoundedView,
                     color: palette.textSecondary,
                     size: 18,
                   ),
