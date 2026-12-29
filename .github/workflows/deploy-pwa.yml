@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - staging
       - dev
   workflow_dispatch:
 
@@ -27,11 +28,24 @@ jobs:
 
       - name: Configure Environment (.env)
         run: |
-          if [ -n "${{ secrets.ENV_FILE }}" ]; then
-            echo "${{ secrets.ENV_FILE }}" > .env
-          elif [ ! -f .env ]; then
-            echo "SUPABASE_URL=https://rsueaoglsdxhzpupjljd.supabase.co" > .env
-            echo "SUPABASE_ANON_KEY=sb_publishable_qP4whY5B6wxIasWOVGoPCw_vrhOXj_J" >> .env
+          if [ "${{ github.ref_name }}" = "staging" ] || [ "${{ github.ref_name }}" = "dev" ]; then
+            echo "APP_ENV=staging" >> "$GITHUB_ENV"
+            if [ -n "${{ secrets.STAGING_ENV_FILE }}" ]; then
+              echo "${{ secrets.STAGING_ENV_FILE }}" > .env
+            else
+              echo "SUPABASE_URL=${{ secrets.STAGING_SUPABASE_URL }}" > .env
+              echo "SUPABASE_ANON_KEY=${{ secrets.STAGING_SUPABASE_ANON_KEY }}" >> .env
+            fi
+            grep -q '^APP_ENV=' .env || echo "APP_ENV=staging" >> .env
+          else
+            echo "APP_ENV=production" >> "$GITHUB_ENV"
+            if [ -n "${{ secrets.ENV_FILE }}" ]; then
+              echo "${{ secrets.ENV_FILE }}" > .env
+            elif [ ! -f .env ]; then
+              echo "SUPABASE_URL=https://rsueaoglsdxhzpupjljd.supabase.co" > .env
+              echo "SUPABASE_ANON_KEY=sb_publishable_qP4whY5B6wxIasWOVGoPCw_vrhOXj_J" >> .env
+            fi
+            grep -q '^APP_ENV=' .env || echo "APP_ENV=production" >> .env
           fi
         shell: bash
 
@@ -39,12 +53,26 @@ jobs:
         run: flutter pub get
 
       - name: Build Web Release
-        run: flutter build web --release --wasm
-
-      - name: Copy Cloudflare Redirects & Version
         run: |
+          APP_VER=$(grep '^version:' pubspec.yaml | head -1 | awk '{print $2}' | cut -d'+' -f1 | tr -d '[:space:]')
+          echo "Building Ngam Teams Web v${APP_VER} (APP_ENV=${APP_ENV})"
+          flutter build web --release --wasm --dart-define=APP_VERSION="${APP_VER}" --dart-define=APP_ENV="${APP_ENV}"
+        shell: bash
+
+      - name: Copy Cloudflare Redirects, Headers & Version
+        run: |
+          cp web/_headers build/web/_headers || true
           cp web/_redirects build/web/_redirects || true
           cp web/version.json build/web/version.json || true
+          if [ "${APP_ENV}" = "staging" ]; then
+            sed -i 's|<title>[^<]*</title>|<title>[STAGING] Ngam Teams</title>|g' build/web/index.html
+            sed -i 's|</head>|<meta name="robots" content="noindex, nofollow, noarchive, nosnippet"></head>|g' build/web/index.html
+            printf "User-agent: *\nDisallow: /\n" > build/web/robots.txt
+            printf "\n/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n" >> build/web/_headers
+            if [ -f build/web/manifest.json ]; then
+              python3 -c 'import json; p="build/web/manifest.json"; m=json.load(open(p)); m.update({"name":"Ngam Teams Staging","short_name":"Teams Staging","id":"/staging"}); json.dump(m,open(p,"w"),indent=4,ensure_ascii=False)'
+            fi
+          fi
         shell: bash
 
       - name: Deploy to Cloudflare Pages via Wrangler

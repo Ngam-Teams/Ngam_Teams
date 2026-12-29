@@ -11,6 +11,7 @@ import 'widgets/liquid_glass_compat.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/config/app_env_urls.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/state/app_settings.dart';
@@ -72,12 +73,13 @@ class _NgamTeamsAppState extends State<NgamTeamsApp> {
 
   @override
   Widget build(BuildContext context) {
+    final appTitle = AppEnvUrls.isStaging ? '[STAGING] Ngam Teams' : 'Ngam Teams';
     return FutureBuilder<void>(
       future: _bootstrapFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return MaterialApp(
-            title: 'Ngam Teams',
+            title: appTitle,
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
               brightness: Brightness.dark,
@@ -103,7 +105,7 @@ class _NgamTeamsAppState extends State<NgamTeamsApp> {
           listenable: AppSettings.instance,
           builder: (context, _) {
             return MaterialApp.router(
-              title: 'Ngam Teams',
+              title: appTitle,
               debugShowCheckedModeBanner: false,
               routerConfig: appRouter,
               theme: AppTheme.lightTheme,

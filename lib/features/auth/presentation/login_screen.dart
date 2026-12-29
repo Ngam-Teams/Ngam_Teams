@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/config/app_env_urls.dart';
 import '../../../core/localization/app_translations.dart';
 import '../../../core/services/app_update_service.dart';
 import '../../../core/state/app_settings.dart';
@@ -75,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: kIsWeb ? Uri.base.origin : null,
+        redirectTo: kIsWeb ? AppEnvUrls.teamsOAuthRedirectOrigin() : null,
       );
       if (mounted && Supabase.instance.client.auth.currentUser != null) {
         context.go('/');
